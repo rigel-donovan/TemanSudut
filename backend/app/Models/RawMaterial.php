@@ -38,13 +38,24 @@ class RawMaterial extends Model
         });
 
         static::saved(function (RawMaterial $material) {
-            $products = Product::whereHas('ingredients', function ($q) use ($material) {
-                $q->where('raw_material_id', $material->id);
-            })->get();
-            
+            $stockChanged = $material->wasChanged('stock');
+            $priceChanged = $material->wasChanged(['price_per_small_unit', 'price_per_large_unit', 'conversion_value']);
+
+            if (!$stockChanged && !$priceChanged) {
+                return;
+            }
+
+            $products = Product::with('ingredients.rawMaterial')
+                ->whereHas('ingredients', fn($q) => $q->where('raw_material_id', $material->id))
+                ->get();
+
             foreach ($products as $product) {
-                $product->syncStock();
-                $product->calculateHpp(); 
+                if ($stockChanged) {
+                    $product->syncStock();
+                }
+                if ($priceChanged) {
+                    $product->calculateHpp();
+                }
             }
         });
     }

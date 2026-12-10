@@ -9,6 +9,8 @@ use App\Models\TransactionItem;
 use App\Models\Product;
 use App\Models\Branch;
 use App\Models\ActivityLog;
+use App\Models\RawMaterial;
+use App\Models\StockLog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -17,6 +19,54 @@ use Illuminate\Support\Facades\Log;
 
 class TransactionController extends Controller
 {
+    /**
+     * Batch adjust raw material stocks and bulk-insert StockLog records
+     * to minimize round-trip queries to Turso.
+     *
+     * @param array<int, array{qty: float, reasons: string[]}> $adjustments [raw_material_id => ['qty' => delta (+/-), 'reasons' => [...]]]
+     */
+    private function batchAdjustRawMaterials(array $adjustments, string $type, ?int $userId = null): void
+    {
+        if (empty($adjustments)) {
+            return;
+        }
+
+        $materials = RawMaterial::whereIn('id', array_keys($adjustments))->get()->keyBy('id');
+        $stockLogs = [];
+        $now = now();
+        $actorId = $userId ?? Auth::id();
+
+        foreach ($adjustments as $materialId => $data) {
+            $material = $materials[$materialId] ?? null;
+            if (!$material || (float) $data['qty'] === 0.0) {
+                continue;
+            }
+
+            $stockBefore = (float) $material->stock;
+            $stockAfter = $stockBefore + (float) $data['qty'];
+
+            $material->updateQuietly(['stock' => $stockAfter]);
+
+            $stockLogs[] = [
+                'branch_id'       => $material->branch_id,
+                'raw_material_id' => $materialId,
+                'user_id'         => $actorId,
+                'type'            => $type,
+                'quantity'        => $data['qty'],
+                'stock_before'    => $stockBefore,
+                'stock_after'     => $stockAfter,
+                'reason'          => implode('; ', $data['reasons']),
+                'notes'           => null,
+                'created_at'      => $now,
+                'updated_at'      => $now,
+            ];
+        }
+
+        if (!empty($stockLogs)) {
+            StockLog::insert($stockLogs);
+        }
+    }
+
     /**
      * Get compressed logo as base64 for PDF embedding.
      * Resizes to max 150px and compresses to JPEG quality 60.
@@ -54,6 +104,7 @@ class TransactionController extends Controller
 
         return 'data:image/jpeg;base64,' . base64_encode($data);
     }
+
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -107,9 +158,10 @@ class TransactionController extends Controller
 
             $tax = 0;
             $total = $subtotal + $tax;
+            $branchId = Branch::currentId($request);
 
             $transaction = Transaction::create([
-                'branch_id' => Branch::currentId($request),
+                'branch_id' => $branchId,
                 'user_id' => Auth::id(),
                 'table_id' => $request->input('table_id'),
                 'order_type' => $validated['order_type'],
@@ -170,15 +222,17 @@ class TransactionController extends Controller
                 'updated_at' => $now,
             ]), $items));
 
-            $branchId = Branch::currentId($request);
-            $cupMaterial = \App\Models\RawMaterial::where('branch_id', $branchId)->where('name', 'Cup')->first()
-                ?? \App\Models\RawMaterial::where('name', 'Cup')->first();
+            $cupMaterial = RawMaterial::where('branch_id', $branchId)->where('name', 'Cup')->first()
+                ?? RawMaterial::where('name', 'Cup')->first();
+
+            // Accumulate all raw material deductions in memory first
+            $deductions = [];
 
             foreach ($validated['items'] as $item) {
                 /** @var Product $product */
                 $product = $productMap[$item['product_id']];
 
-                $itemUsesCup = isset($item['use_cup']) ? (bool)$item['use_cup'] : true;
+                $itemUsesCup = isset($item['use_cup']) ? (bool) $item['use_cup'] : true;
                 $cupDeducted = false;
 
                 foreach ($product->ingredients as $ingredient) {
@@ -190,15 +244,14 @@ class TransactionController extends Controller
                         $cupDeducted = true;
                     }
 
+                    $matId = $ingredient->raw_material_id;
                     $totalUsed = $ingredient->quantity_used * $item['quantity'];
-                    \App\Models\RawMaterial::adjustStock(
-                        $ingredient->raw_material_id,
-                        -$totalUsed,
-                        'order_deduction',
-                        'Pesanan #' . $transaction->id . ' - ' . $product->name . ' x' . $item['quantity'],
-                        null,
-                        Auth::id()
-                    );
+
+                    if (!isset($deductions[$matId])) {
+                        $deductions[$matId] = ['qty' => 0.0, 'reasons' => []];
+                    }
+                    $deductions[$matId]['qty'] -= $totalUsed;
+                    $deductions[$matId]['reasons'][] = 'Pesanan #' . $transaction->id . ' - ' . $product->name . ' x' . $item['quantity'];
                 }
 
                 // Only deduct cup for drink products if not already deducted via ingredients
@@ -206,16 +259,16 @@ class TransactionController extends Controller
                 $isDrink = str_contains($catName, 'kopi') || str_contains($catName, 'coffee') || str_contains($catName, 'minum') || str_contains($catName, 'tea') || str_contains($catName, 'milk');
 
                 if ($itemUsesCup && $isDrink && !$cupDeducted && $cupMaterial) {
-                    \App\Models\RawMaterial::adjustStock(
-                        $cupMaterial->id,
-                        -$item['quantity'],
-                        'order_deduction',
-                        'Cup untuk Pesanan #' . $transaction->id . ' - ' . $product->name . ' x' . $item['quantity'],
-                        null,
-                        Auth::id()
-                    );
+                    $cupId = $cupMaterial->id;
+                    if (!isset($deductions[$cupId])) {
+                        $deductions[$cupId] = ['qty' => 0.0, 'reasons' => []];
+                    }
+                    $deductions[$cupId]['qty'] -= $item['quantity'];
+                    $deductions[$cupId]['reasons'][] = 'Cup untuk Pesanan #' . $transaction->id . ' - ' . $product->name . ' x' . $item['quantity'];
                 }
             }
+
+            $this->batchAdjustRawMaterials($deductions, 'order_deduction', Auth::id());
 
             ActivityLog::log('order_created', 'Pesanan #' . $transaction->id . ' dibuat oleh ' . (Auth::user()->name ?? 'System'), [
                 'transaction_id' => $transaction->id,
@@ -237,6 +290,7 @@ class TransactionController extends Controller
             return response()->json(['message' => 'Transaction failed', 'error' => $e->getMessage()], 500);
         }
     }
+
     private function getFilteredHistoryQuery(?string $filter = null, ?Request $request = null)
     {
         $tz  = config('app.timezone', 'Asia/Makassar');
@@ -458,7 +512,7 @@ class TransactionController extends Controller
             'use_cup'         => 'nullable|boolean',
         ]);
 
-        $transaction = Transaction::with('items.product.ingredients.rawMaterial')
+        $transaction = Transaction::with(['items.product.ingredients.rawMaterial', 'items.product.category'])
             ->where('id', $id)
             ->where('kitchen_status', 'saved')
             ->firstOrFail();
@@ -470,12 +524,17 @@ class TransactionController extends Controller
 
             // ── Deduct product stock & raw materials ──────────────────────
             $useCup = (bool) $request->input('use_cup', true);
+            $cupMaterial = RawMaterial::where('branch_id', $transaction->branch_id)->where('name', 'Cup')->first()
+                ?? RawMaterial::where('name', 'Cup')->first();
+            $drinkCategories = ['kopi', 'non-kopi', 'coffee', 'non-coffee'];
+            $deductions = [];
+
             foreach ($transaction->items as $txItem) {
                 $product = $txItem->product;
                 if (!$product) continue;
 
                 $product->decrement('stock', $txItem->quantity);
-                
+
                 $cupDeducted = false;
 
                 foreach ($product->ingredients as $ingredient) {
@@ -486,32 +545,31 @@ class TransactionController extends Controller
                         $cupDeducted = true;
                     }
 
+                    $matId = $ingredient->raw_material_id;
                     $totalUsed = $ingredient->quantity_used * $txItem->quantity;
-                    \App\Models\RawMaterial::adjustStock(
-                        $ingredient->raw_material_id,
-                        -$totalUsed,
-                        'order_deduction',
-                        "Pesanan #{$transaction->id} – {$product->name} x{$txItem->quantity}"
-                    );
+
+                    if (!isset($deductions[$matId])) {
+                        $deductions[$matId] = ['qty' => 0.0, 'reasons' => []];
+                    }
+                    $deductions[$matId]['qty'] -= $totalUsed;
+                    $deductions[$matId]['reasons'][] = "Pesanan #{$transaction->id} – {$product->name} x{$txItem->quantity}";
                 }
 
                 // Deduct cup for drink categories if use_cup is true and not already deducted via ingredients
-                if ($useCup && !$cupDeducted) {
-                    $drinkCategories = ['kopi', 'non-kopi', 'coffee', 'non-coffee'];
+                if ($useCup && !$cupDeducted && $cupMaterial) {
                     $catName = strtolower($product->category->name ?? '');
                     if (in_array($catName, $drinkCategories)) {
-                        $cupMaterial = \App\Models\RawMaterial::where('name', 'Cup')->first();
-                        if ($cupMaterial) {
-                            \App\Models\RawMaterial::adjustStock(
-                                $cupMaterial->id,
-                                -$txItem->quantity,
-                                'order_deduction',
-                                "Cup untuk Pesanan #{$transaction->id} – {$product->name} x{$txItem->quantity}"
-                            );
+                        $cupId = $cupMaterial->id;
+                        if (!isset($deductions[$cupId])) {
+                            $deductions[$cupId] = ['qty' => 0.0, 'reasons' => []];
                         }
+                        $deductions[$cupId]['qty'] -= $txItem->quantity;
+                        $deductions[$cupId]['reasons'][] = "Cup untuk Pesanan #{$transaction->id} – {$product->name} x{$txItem->quantity}";
                     }
                 }
             }
+
+            $this->batchAdjustRawMaterials($deductions, 'order_deduction', Auth::id());
 
             // ── Update transaction status ─────────────────────────────────
             $transaction->update([
@@ -763,6 +821,8 @@ class TransactionController extends Controller
         try {
             DB::beginTransaction();
 
+            $restorations = [];
+
             foreach ($transaction->items as $item) {
                 // Restore product stock
                 $product = $item->product;
@@ -770,20 +830,21 @@ class TransactionController extends Controller
                     $product->increment('stock', $item->quantity);
 
                     foreach ($product->ingredients as $ingredient) {
-                        if (!$ingredient->rawMaterial)
-                            continue;
+                        if (!$ingredient->rawMaterial) continue;
+
+                        $matId = $ingredient->raw_material_id;
                         $totalToRestore = $ingredient->quantity_used * $item->quantity;
-                        \App\Models\RawMaterial::adjustStock(
-                            $ingredient->raw_material_id,
-                            $totalToRestore,
-                            'order_cancelled',
-                            'Pembatalan Pesanan #' . $transaction->id . ' - ' . $product->name . ' x' . $item->quantity,
-                            null,
-                            Auth::id()
-                        );
+
+                        if (!isset($restorations[$matId])) {
+                            $restorations[$matId] = ['qty' => 0.0, 'reasons' => []];
+                        }
+                        $restorations[$matId]['qty'] += $totalToRestore;
+                        $restorations[$matId]['reasons'][] = 'Pembatalan Pesanan #' . $transaction->id . ' - ' . $product->name . ' x' . $item->quantity;
                     }
                 }
             }
+
+            $this->batchAdjustRawMaterials($restorations, 'order_cancelled', Auth::id());
 
             ActivityLog::log('order_deleted', 'Pesanan #' . $transaction->id . ' dihapus oleh ' . (Auth::user()->name ?? 'System'));
 
