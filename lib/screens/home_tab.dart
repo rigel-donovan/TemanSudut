@@ -670,7 +670,7 @@ class _ProductCardState extends State<_ProductCard>
                 child: Container(
                   padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
-                    color: widget.product.stock == 0
+                    color: widget.product.stock <= 0
                         ? Colors.red
                         : Colors.orange,
                     borderRadius: BorderRadius.horizontal(
@@ -678,7 +678,7 @@ class _ProductCardState extends State<_ProductCard>
                     ),
                   ),
                   child: Text(
-                    widget.product.stock == 0
+                    widget.product.stock <= 0
                         ? 'Habis'
                         : 'Sisa ${widget.product.stock}',
                     style: TextStyle(

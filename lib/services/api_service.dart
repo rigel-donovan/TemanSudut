@@ -596,6 +596,31 @@ class ApiService {
     }
   }
 
+  Future<Map<String, dynamic>?> restockRawMaterial(
+    int id,
+    double quantity, {
+    String? notes,
+    bool recordExpense = true,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/raw-materials/$id/restock',
+        data: {
+          'quantity': quantity,
+          if (notes != null && notes.isNotEmpty) 'notes': notes,
+          'record_expense': recordExpense,
+        },
+      );
+      if (response.statusCode == 200 && response.data is Map) {
+        return Map<String, dynamic>.from(response.data);
+      }
+      return null;
+    } catch (e) {
+      developer.log('Failed to restock raw material: $e');
+      return null;
+    }
+  }
+
   // ---- Finance Entries ----
 
   Future<List<dynamic>> getFinanceEntries({

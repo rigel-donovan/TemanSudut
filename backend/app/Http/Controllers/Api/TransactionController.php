@@ -63,7 +63,7 @@ class TransactionController extends Controller
             'customer_name' => 'nullable|string',
             'notes' => 'nullable|string',
             'items' => 'required|array',
-            'items.*.product_id' => 'required|exists:products,id',
+            'items.*.product_id' => 'required|integer',
             'items.*.quantity' => 'required|integer|min:1',
             'items.*.notes' => 'nullable|string',
             'items.*.extra_charge' => 'nullable|numeric',
@@ -84,6 +84,9 @@ class TransactionController extends Controller
             $items = [];
 
             foreach ($validated['items'] as $item) {
+                if (!isset($productMap[$item['product_id']])) {
+                    throw new \Exception("Produk ID {$item['product_id']} tidak ditemukan.");
+                }
                 /** @var Product $product */
                 $product = $productMap[$item['product_id']];
                 $extraCharge = floatval($item['extra_charge'] ?? 0);
@@ -167,15 +170,20 @@ class TransactionController extends Controller
                 'updated_at' => $now,
             ]), $items));
 
+            $branchId = Branch::currentId($request);
+            $cupMaterial = \App\Models\RawMaterial::where('branch_id', $branchId)->where('name', 'Cup')->first()
+                ?? \App\Models\RawMaterial::where('name', 'Cup')->first();
+
             foreach ($validated['items'] as $item) {
                 /** @var Product $product */
                 $product = $productMap[$item['product_id']];
-                $product->load(['ingredients.rawMaterial', 'category']);
 
                 $itemUsesCup = isset($item['use_cup']) ? (bool)$item['use_cup'] : true;
                 $cupDeducted = false;
 
                 foreach ($product->ingredients as $ingredient) {
+                    if (!$ingredient->rawMaterial) continue;
+
                     // Skip 'Cup' ingredient deduction if useCup is false
                     if (strtolower($ingredient->rawMaterial->name ?? '') === 'cup') {
                         if (!$itemUsesCup) continue;
@@ -197,20 +205,15 @@ class TransactionController extends Controller
                 $catName = strtolower($product->category->name ?? '');
                 $isDrink = str_contains($catName, 'kopi') || str_contains($catName, 'coffee') || str_contains($catName, 'minum') || str_contains($catName, 'tea') || str_contains($catName, 'milk');
 
-                if ($itemUsesCup && $isDrink && !$cupDeducted) {
-                    $branchId = Branch::currentId($request);
-                    $cupMaterial = \App\Models\RawMaterial::where('branch_id', $branchId)->where('name', 'Cup')->first()
-                        ?? \App\Models\RawMaterial::where('name', 'Cup')->first();
-                    if ($cupMaterial) {
-                        \App\Models\RawMaterial::adjustStock(
-                            $cupMaterial->id,
-                            -$item['quantity'],
-                            'order_deduction',
-                            'Cup untuk Pesanan #' . $transaction->id . ' - ' . $product->name . ' x' . $item['quantity'],
-                            null,
-                            Auth::id()
-                        );
-                    }
+                if ($itemUsesCup && $isDrink && !$cupDeducted && $cupMaterial) {
+                    \App\Models\RawMaterial::adjustStock(
+                        $cupMaterial->id,
+                        -$item['quantity'],
+                        'order_deduction',
+                        'Cup untuk Pesanan #' . $transaction->id . ' - ' . $product->name . ' x' . $item['quantity'],
+                        null,
+                        Auth::id()
+                    );
                 }
             }
 
@@ -303,7 +306,7 @@ class TransactionController extends Controller
 
     public function history(Request $request)
     {
-        $transactions = $this->getFilteredHistoryQuery($request->query('filter'))->limit(500)->get();
+        $transactions = $this->getFilteredHistoryQuery($request->query('filter'), $request)->limit(100)->get();
         return response()->json($transactions);
     }
 
@@ -378,11 +381,13 @@ class TransactionController extends Controller
                 }
             }
 
+            $now = now();
+            $insertItems = [];
             foreach ($validated['items'] as $item) {
                 $product = $productMap[$item['product_id']] ?? null;
                 if (!$product) continue;
                 $extra = floatval($item['extra_charge'] ?? 0);
-                TransactionItem::create([
+                $insertItems[] = [
                     'transaction_id' => $transaction->id,
                     'product_id'     => $item['product_id'],
                     'quantity'       => $item['quantity'],
@@ -390,7 +395,12 @@ class TransactionController extends Controller
                     'subtotal'       => ($product->price + $extra) * $item['quantity'],
                     'notes'          => $item['notes'] ?? null,
                     'extra_charge'   => $extra,
-                ]);
+                    'created_at'     => $now,
+                    'updated_at'     => $now,
+                ];
+            }
+            if (!empty($insertItems)) {
+                TransactionItem::insert($insertItems);
             }
 
             DB::commit();
@@ -469,6 +479,8 @@ class TransactionController extends Controller
                 $cupDeducted = false;
 
                 foreach ($product->ingredients as $ingredient) {
+                    if (!$ingredient->rawMaterial) continue;
+
                     if (strtolower($ingredient->rawMaterial->name ?? '') === 'cup') {
                         if (!$useCup) continue;
                         $cupDeducted = true;

@@ -33,16 +33,51 @@ class RawMaterialController extends Controller
         $request->validate([
             'name'  => 'sometimes|string|max:255',
             'unit'  => 'sometimes|string|max:255',
-            'stock' => 'sometimes|numeric|min:0',
+            'stock' => 'sometimes|numeric',
         ]);
 
-        $oldStock = (float) $material->stock;
-        
         $material->update($request->only(['name', 'unit', 'stock', 'is_active']));
 
-        // Logging is handled by adjustStock usually, but if updated via Request directly:
-        // RawMaterial::adjustStock($id, $request->stock - $oldStock, 'adjustment', 'Update via App');
-        
         return response()->json($material);
+    }
+
+    public function restock(Request $request, string $id)
+    {
+        /** @var \App\Models\User|null $user */
+        $user = $request->user();
+        if (!$user || !RolePermission::isAllowed('manage_stock', $user->role)) {
+            return response()->json(['message' => 'Akses ditolak. Anda tidak memiliki izin untuk mengelola stok.'], 403);
+        }
+
+        $material = RawMaterial::find($id);
+        if (!$material) {
+            return response()->json(['message' => 'Bahan baku tidak ditemukan'], 404);
+        }
+
+        $validated = $request->validate([
+            'quantity'       => 'required|numeric|min:0.01',
+            'notes'          => 'nullable|string|max:500',
+            'record_expense' => 'nullable|boolean',
+            'expense_amount' => 'nullable|numeric|min:0',
+        ]);
+
+        $result = $material->restock(
+            (float) $validated['quantity'],
+            $validated['notes'] ?? null,
+            $user->id,
+            (bool) ($validated['record_expense'] ?? true),
+            isset($validated['expense_amount']) ? (float) $validated['expense_amount'] : null
+        );
+
+        return response()->json([
+            'message'  => 'Stok berhasil ditambahkan',
+            'material' => $material->fresh(),
+            'restock'  => [
+                'stock_before'   => $result['stock_before'],
+                'stock_after'    => $result['stock_after'],
+                'added_quantity' => $result['added_quantity'],
+                'expense_amount' => $result['expense_amount'],
+            ],
+        ]);
     }
 }

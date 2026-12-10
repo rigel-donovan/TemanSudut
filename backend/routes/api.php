@@ -89,6 +89,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Raw Materials
     Route::get('/raw-materials', [RawMaterialController::class, 'index']);
     Route::put('/raw-materials/{id}', [RawMaterialController::class, 'update']);
+    Route::post('/raw-materials/{id}/restock', [RawMaterialController::class, 'restock']);
 
     // Finance Entries
     Route::get('/finance-entries', [\App\Http\Controllers\Api\FinanceController::class, 'index']);

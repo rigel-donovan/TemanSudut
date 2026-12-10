@@ -48,12 +48,6 @@ foreach ($dirs as $dir) {
     }
 }
 
-// Copy SQLite database to /tmp if it doesn't exist yet
-$sqliteSrc = __DIR__ . '/../database/database.sqlite';
-$sqliteDst = '/tmp/database.sqlite';
-if (!file_exists($sqliteDst) && file_exists($sqliteSrc)) {
-    copy($sqliteSrc, $sqliteDst);
-}
 
 // Turso (libSQL) Cloud Database configuration
 $tursoUrl = 'libsql://database-rigelds.aws-ap-northeast-1.turso.io';

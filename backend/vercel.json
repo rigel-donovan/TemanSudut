@@ -1,12 +1,15 @@
 {
     "version": 2,
     "framework": null,
+    "regions": [
+        "hnd1"
+    ],
     "buildCommand": "echo 'Pre-built production assets ready'",
     "outputDirectory": "public",
     "functions": {
         "api/index.php": {
             "runtime": "vercel-php@0.8.0",
-            "excludeFiles": "{public/canvaskit/**,public/assets/**,public/images/**,public/icons/**,public/main.dart.js,tests/**,node_modules/**}"
+            "excludeFiles": "{public/canvaskit/**,public/assets/**,public/images/**,public/icons/**,public/main.dart.js,database/database.sqlite,tests/**,node_modules/**}"
         }
     },
     "routes": [

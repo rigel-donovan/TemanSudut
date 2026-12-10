@@ -49,12 +49,12 @@ class StockLog extends Model
         if ($productId) {
             $product = Product::findOrFail($productId);
             $stockBefore = (float) $product->stock;
-            $stockAfter = max(0, $stockBefore + $quantity);
+            $stockAfter = $stockBefore + $quantity;
             $product->update(['stock' => $stockAfter]);
         } elseif ($rawMaterialId) {
             $material = RawMaterial::findOrFail($rawMaterialId);
             $stockBefore = (float) $material->stock;
-            $stockAfter = max(0, $stockBefore + $quantity);
+            $stockAfter = $stockBefore + $quantity;
             $material->update(['stock' => $stockAfter]);
         }
 

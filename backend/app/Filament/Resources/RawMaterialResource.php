@@ -19,6 +19,7 @@ use Filament\Actions\EditAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
+use Filament\Notifications\Notification;
 
 class RawMaterialResource extends Resource
 {
@@ -151,6 +152,43 @@ class RawMaterialResource extends Resource
                 //
             ])
             ->recordActions([
+                Action::make('restock')
+                    ->label('Tambah Stok')
+                    ->icon('heroicon-o-plus-circle')
+                    ->color('success')
+                    ->modalHeading(fn (RawMaterial $record) => "Tambah Stok: {$record->name}")
+                    ->modalDescription(fn (RawMaterial $record) => 'Stok saat ini: ' . number_format((float) $record->stock, 0, ',', '.') . " {$record->unit}" . ((float) $record->stock < 0 ? ' (stok minus akan otomatis tertutup)' : ''))
+                    ->form([
+                        TextInput::make('quantity')
+                            ->label(fn (RawMaterial $record) => "Jumlah Tambahan ({$record->unit})")
+                            ->numeric()
+                            ->minValue(0.01)
+                            ->required(),
+                        Toggle::make('record_expense')
+                            ->label('Catat pengeluaran "Belanja Bahan" otomatis (sesuai harga satuan)')
+                            ->default(true),
+                        TextInput::make('notes')
+                            ->label('Catatan (opsional)')
+                            ->maxLength(500),
+                    ])
+                    ->action(function (RawMaterial $record, array $data): void {
+                        $result = $record->restock(
+                            (float) $data['quantity'],
+                            $data['notes'] ?? null,
+                            auth()->id(),
+                            (bool) ($data['record_expense'] ?? true)
+                        );
+
+                        $expenseText = $result['finance_entry']
+                            ? ' | Belanja Bahan: Rp ' . number_format($result['expense_amount'], 0, ',', '.')
+                            : '';
+
+                        Notification::make()
+                            ->title('Stok berhasil ditambahkan')
+                            ->body("{$record->name}: {$result['stock_before']} → {$result['stock_after']} {$record->unit}{$expenseText}")
+                            ->success()
+                            ->send();
+                    }),
                 Action::make('history')
                     ->label('Riwayat')
                     ->icon('heroicon-o-clock')
