@@ -57,7 +57,7 @@ if (!file_exists($sqliteDst) && file_exists($sqliteSrc)) {
 
 // Turso (libSQL) Cloud Database configuration
 $tursoUrl = 'libsql://database-rigelds.aws-ap-northeast-1.turso.io';
-$tursoToken = 'eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJpYXQiOjE3OTA2MDk0MjIsImlkIjoiMDFhMGU4YTItMmIwMS03MjM4LTgxM2ItYmJjNjMzYmFmZmRjIiwia2lkIjoicFJ4LVZJWklSNG90WjBEMmZLSWttVk13b08zOWowbGlrYkNTNlFCMUpOZyIsInJpZCI6IjZlZDBhNTgzLTQwYjQtNDIxYi1hMDZmLTEyMzIxYjljZTU4ZCJ9.ogMaNyIqVKEQHf1LjyPH5dxvRsNlPDq43-gwYcqIYlpfoCS3QVIznkSqE1-0k6YGu_vaSDJJRCGPmIRnF4aqCA';
+$tursoToken = 'eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJpYXQiOjE3OTY5MTQ4MTAsImlkIjoiMDFhMjYwNzctOGYwMS03NzdhLWFmOGEtNzM5YTkyN2VjODMwIiwia2lkIjoicFJ4LVZJWklSNG90WjBEMmZLSWttVk13b08zOWowbGlrYkNTNlFCMUpOZyIsInJpZCI6IjIyNzk5MDU2LTk5NzctNDg2Ni05MmViLWYzOGJhZDlhNTcxMyJ9.USxEK_WtNrIu0Yd9kjz4gbtolCSZPmg2ph9D8zqWl4_8C_sBgPGa9WrGD0z1aIv0L0bqBSufSoObHJtc8vMHAw';
 
 $_ENV['DB_CONNECTION'] = 'libsql';
 $_SERVER['DB_CONNECTION'] = 'libsql';
