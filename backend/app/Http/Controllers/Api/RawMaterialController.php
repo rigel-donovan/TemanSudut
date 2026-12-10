@@ -18,7 +18,9 @@ class RawMaterialController extends Controller
 
     public function update(Request $request, string $id)
     {
-        if (!RolePermission::isAllowed('manage_stock', auth()->user()->role)) {
+        /** @var \App\Models\User|null $user */
+        $user = $request->user();
+        if (!$user || !RolePermission::isAllowed('manage_stock', $user->role)) {
             return response()->json(['message' => 'Akses ditolak. Anda tidak memiliki izin untuk mengelola stok.'], 403);
         }   
 
