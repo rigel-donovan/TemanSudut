@@ -51,7 +51,7 @@
             "dest": "/$1"
         },
         {
-            "src": "/$",
+            "src": "/app/?$",
             "dest": "/index.html"
         },
         {
