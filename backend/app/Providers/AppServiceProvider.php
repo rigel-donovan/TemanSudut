@@ -13,7 +13,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        if (env('DB_CONNECTION') === 'libsql' && class_exists(\Libsql\Laravel\LibsqlServiceProvider::class)) {
+            $this->app->register(\Libsql\Laravel\LibsqlServiceProvider::class);
+        }
     }
 
     /**
