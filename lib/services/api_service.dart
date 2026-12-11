@@ -69,6 +69,10 @@ class ApiService {
     if (path == null || path.isEmpty) return '';
 
     if (path.startsWith('http')) {
+      // External cloud storage URLs (e.g. Supabase Storage) must be loaded directly
+      if (path.contains('/storage/v1/object/') || path.contains('supabase.co')) {
+        return path;
+      }
       final storagePrefix = '/storage/';
       int index = path.indexOf(storagePrefix);
       if (index != -1) {
