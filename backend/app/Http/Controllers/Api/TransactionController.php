@@ -68,6 +68,47 @@ class TransactionController extends Controller
     }
 
     /**
+     * Upload completion photo (file or base64) to Supabase Storage (S3 disk).
+     */
+/**
+     * Upload completion photo (file or base64) to Supabase Storage (S3 disk).
+     */
+    private function uploadCompletionPhoto(Request $request, int $transactionId, ?string $oldPhotoUrl = null): ?string
+    {
+        $disk = Storage::disk('s3');
+        $publicBaseUrl = rtrim(env('AWS_URL', ''), '/');
+
+        // Hapus foto lama di Supabase jika ada
+        if ($oldPhotoUrl && $publicBaseUrl && str_starts_with($oldPhotoUrl, $publicBaseUrl)) {
+            $oldPath = ltrim(substr($oldPhotoUrl, strlen($publicBaseUrl)), '/');
+            $disk->delete($oldPath);
+        }
+
+        if ($request->hasFile('completion_photo')) {
+            $path = $request->file('completion_photo')->store('completion_photos', 's3');
+            return $publicBaseUrl ? "{$publicBaseUrl}/{$path}" : $disk->url($path);
+        }
+
+        if ($request->filled('completion_photo_base64')) {
+            $imageData = $request->completion_photo_base64;
+            if (preg_match('/^data:image\/(\w+);base64,/', $imageData, $type)) {
+                $imageData = substr($imageData, strpos($imageData, ',') + 1);
+                $type = strtolower($type[1]);
+            } else {
+                $type = 'jpg';
+            }
+
+            $binary = base64_decode($imageData);
+            $path = 'completion_photos/completion_' . $transactionId . '_' . time() . '.' . $type;
+            $disk->put($path, $binary, ['visibility' => 'public']);
+
+            return $publicBaseUrl ? "{$publicBaseUrl}/{$path}" : $disk->url($path);
+        }
+
+        return null;
+    }
+
+    /**
      * Get compressed logo as base64 for PDF embedding.
      * Resizes to max 150px and compresses to JPEG quality 60.
      */
@@ -192,27 +233,9 @@ class TransactionController extends Controller
                 }
             }
 
-            // Handle Photo Saving
-            if ($request->hasFile('completion_photo')) {
-                File::ensureDirectoryExists(storage_path('app/public/completion_photos'));
-                $path = $request->file('completion_photo')->store('completion_photos', 'public');
-                $url = url('storage/' . $path);
-                $transaction->update(['completion_photo' => $url]);
-            } elseif ($request->filled('completion_photo_base64')) {
-                $imageData = $request->completion_photo_base64;
-                if (preg_match('/^data:image\/(\w+);base64,/', $imageData, $type)) {
-                    $imageData = substr($imageData, strpos($imageData, ',') + 1);
-                    $type = strtolower($type[1]);
-                } else {
-                    $type = 'jpg';
-                }
-                $imageData = base64_decode($imageData);
-                $fileName = 'completion_' . $transaction->id . '_' . time() . '.' . $type;
-                File::ensureDirectoryExists(storage_path('app/public/completion_photos'));
-                $path = 'completion_photos/' . $fileName;
-                Storage::disk('public')->put($path, $imageData);
-                $url = url('storage/' . $path);
-                $transaction->update(['completion_photo' => $url]);
+            // Handle Photo Saving (Supabase Storage)
+            if ($photoUrl = $this->uploadCompletionPhoto($request, $transaction->id)) {
+                $transaction->update(['completion_photo' => $photoUrl]);
             }
 
             $now = now();
@@ -275,7 +298,7 @@ class TransactionController extends Controller
                 'total' => $total,
                 'customer_name' => $validated['customer_name'] ?? 'Tamu',
                 'items_count' => count($items),
-                'has_photo' => !empty($transaction->completion_photo),
+               'has_photo' => !empty($transaction->completion_photo),
             ]);
 
             DB::commit();
@@ -760,38 +783,9 @@ class TransactionController extends Controller
             $updateData['payment_status'] = 'paid';
         }
 
-        // Handle File upload
-        if ($request->hasFile('completion_photo')) {
-            if ($transaction->completion_photo) {
-                $oldPath = str_replace(url('/storage'), 'public', $transaction->completion_photo);
-                Storage::delete($oldPath);
-            }
-            File::ensureDirectoryExists(storage_path('app/public/completion_photos'));
-            $path = $request->file('completion_photo')->store('completion_photos', 'public');
-            $updateData['completion_photo'] = url('storage/' . $path);
-        }
-        // Handle Base64 upload
-        elseif ($request->filled('completion_photo_base64')) {
-            if ($transaction->completion_photo) {
-                $oldPath = str_replace(url('/storage'), 'public', $transaction->completion_photo);
-                Storage::delete($oldPath);
-            }
-
-            $imageData = $request->completion_photo_base64;
-            if (preg_match('/^data:image\/(\w+);base64,/', $imageData, $type)) {
-                $imageData = substr($imageData, strpos($imageData, ',') + 1);
-                $type = strtolower($type[1]); // jpg, png, etc
-            } else {
-                $type = 'jpg'; // Default
-            }
-
-            $imageData = base64_decode($imageData);
-            $fileName = 'completion_' . $id . '_' . time() . '.' . $type;
-            File::ensureDirectoryExists(storage_path('app/public/completion_photos'));
-            $path = 'completion_photos/' . $fileName;
-
-            Storage::disk('public')->put($path, $imageData);
-            $updateData['completion_photo'] = url('storage/' . $path);
+        // Handle Photo Upload (Supabase Storage)
+        if ($photoUrl = $this->uploadCompletionPhoto($request, $id, $transaction->completion_photo)) {
+            $updateData['completion_photo'] = $photoUrl;
         }
 
         $transaction->update($updateData);
@@ -801,7 +795,7 @@ class TransactionController extends Controller
             'transaction_id' => $transaction->id,
             'old_status' => $oldStatus,
             'new_status' => $validated['kitchen_status'],
-            'has_photo' => $request->hasFile('completion_photo'),
+            'has_photo' => !empty($transaction->completion_photo),
         ]);
 
         return response()->json([
