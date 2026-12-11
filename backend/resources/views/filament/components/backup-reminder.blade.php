@@ -1,3 +1,4 @@
+@auth
 <div id="backup-reminder-overlay"
     style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:9999; align-items:center; justify-content:center;">
     <div style="background:#fff; border-radius:16px; padding:32px; max-width:420px; width:90%; box-shadow:0 20px 60px rgba(0,0,0,0.3); position:relative;">
@@ -84,3 +85,4 @@
         }
     });
 </script>
+@endauth

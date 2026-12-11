@@ -11,7 +11,6 @@ $_ENV['LARAVEL_STORAGE_PATH'] = '/tmp/storage';
 $_SERVER['LARAVEL_STORAGE_PATH'] = '/tmp/storage';
 putenv('LARAVEL_STORAGE_PATH=/tmp/storage');
 
-
 $_ENV['STORAGE_PATH'] = '/tmp/storage';
 $_ENV['VIEW_COMPILED_PATH'] = '/tmp/views';
 
@@ -48,22 +47,25 @@ foreach ($dirs as $dir) {
     }
 }
 
-
-// Turso (libSQL) Cloud Database configuration
-$tursoUrl = 'libsql://database-rigelds.aws-ap-northeast-1.turso.io';
-$tursoToken = 'eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJpYXQiOjE3OTY5MTQ4MTAsImlkIjoiMDFhMjYwNzctOGYwMS03NzdhLWFmOGEtNzM5YTkyN2VjODMwIiwia2lkIjoicFJ4LVZJWklSNG90WjBEMmZLSWttVk13b08zOWowbGlrYkNTNlFCMUpOZyIsInJpZCI6IjIyNzk5MDU2LTk5NzctNDg2Ni05MmViLWYzOGJhZDlhNTcxMyJ9.USxEK_WtNrIu0Yd9kjz4gbtolCSZPmg2ph9D8zqWl4_8C_sBgPGa9WrGD0z1aIv0L0bqBSufSoObHJtc8vMHAw';
+// Turso (libSQL) Cloud Database configuration — read from Vercel Environment Variables
+$tursoUrl = getenv('DB_URL') ?: ($_ENV['DB_URL'] ?? ($_SERVER['DB_URL'] ?? ''));
+$tursoToken = getenv('DB_AUTH_TOKEN') ?: ($_ENV['DB_AUTH_TOKEN'] ?? ($_SERVER['DB_AUTH_TOKEN'] ?? ''));
 
 $_ENV['DB_CONNECTION'] = 'libsql';
 $_SERVER['DB_CONNECTION'] = 'libsql';
 putenv('DB_CONNECTION=libsql');
 
-$_ENV['DB_URL'] = $tursoUrl;
-$_SERVER['DB_URL'] = $tursoUrl;
-putenv('DB_URL=' . $tursoUrl);
+if ($tursoUrl !== '') {
+    $_ENV['DB_URL'] = $tursoUrl;
+    $_SERVER['DB_URL'] = $tursoUrl;
+    putenv('DB_URL=' . $tursoUrl);
+}
 
-$_ENV['DB_AUTH_TOKEN'] = $tursoToken;
-$_SERVER['DB_AUTH_TOKEN'] = $tursoToken;
-putenv('DB_AUTH_TOKEN=' . $tursoToken);
+if ($tursoToken !== '') {
+    $_ENV['DB_AUTH_TOKEN'] = $tursoToken;
+    $_SERVER['DB_AUTH_TOKEN'] = $tursoToken;
+    putenv('DB_AUTH_TOKEN=' . $tursoToken);
+}
 
 // Prevent Symfony/Laravel from stripping '/api' from request paths
 $_SERVER['SCRIPT_NAME'] = '/index.php';
@@ -116,4 +118,3 @@ if (class_exists(\Libsql\Laravel\LibsqlServiceProvider::class)) {
 }
 
 $app->handleRequest(\Illuminate\Http\Request::capture());
-

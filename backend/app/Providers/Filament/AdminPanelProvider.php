@@ -25,13 +25,15 @@ use Illuminate\Support\Facades\Blade;
 
 class AdminPanelProvider extends PanelProvider
 {
-    public function register(): void
+  public function register(): void
     {
         parent::register();
 
         FilamentView::registerRenderHook(
             PanelsRenderHook::BODY_END,
-            fn (): string => Blade::render('@include("filament.components.backup-reminder")'),
+            fn (): string => auth()->check()
+                ? Blade::render('@include("filament.components.backup-reminder")')
+                : '',
         );
     }
 
