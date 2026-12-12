@@ -38,13 +38,15 @@ class SupabaseStorageService
     /**
      * Send an AWS Signature V4 signed request to Supabase Storage (S3-compatible)
      * without requiring the heavy aws/aws-sdk-php package.
+     *
+     * @return array{ok: bool, status: int, body: string, url: string}
      */
-    public static function request(
+    public static function sendRequest(
         string $method,
         string $objectPath,
         string $body = '',
         string $contentType = 'application/octet-stream'
-    ): bool {
+    ): array {
         $cfg = config('filesystems.disks.s3');
         $endpoint = rtrim((string) ($cfg['endpoint'] ?? ''), '/');
         $bucket   = (string) ($cfg['bucket'] ?? '');
@@ -53,7 +55,7 @@ class SupabaseStorageService
         $region   = (string) ($cfg['region'] ?? 'us-east-1');
 
         if (!$endpoint || !$bucket || !$key || !$secret) {
-            return false;
+            return ['ok' => false, 'status' => 0, 'body' => 'Konfigurasi S3/Supabase belum lengkap', 'url' => ''];
         }
 
         $objectPath = ltrim($objectPath, '/');
@@ -92,7 +94,7 @@ class SupabaseStorageService
         } elseif ($method === 'DELETE') {
             $resp = $req->delete($url);
         } else {
-            return false;
+            return ['ok' => false, 'status' => 0, 'body' => "Unsupported method {$method}", 'url' => $url];
         }
 
         if (!$resp->successful()) {
@@ -104,12 +106,44 @@ class SupabaseStorageService
             ]);
         }
 
-        return $resp->successful();
+        return [
+            'ok'     => $resp->successful(),
+            'status' => $resp->status(),
+            'body'   => $resp->body(),
+            'url'    => $url,
+        ];
+    }
+
+    public static function request(
+        string $method,
+        string $objectPath,
+        string $body = '',
+        string $contentType = 'application/octet-stream'
+    ): bool {
+        return self::sendRequest($method, $objectPath, $body, $contentType)['ok'];
     }
 
     public static function put(string $objectPath, string $binary, string $contentType = 'application/octet-stream'): bool
     {
-        return self::request('PUT', $objectPath, $binary, $contentType);
+        return self::sendRequest('PUT', $objectPath, $binary, $contentType)['ok'];
+    }
+
+    /**
+     * Upload binary to Supabase Storage and return its public URL,
+     * or throw RuntimeException with HTTP status & body on failure.
+     */
+    public static function putOrFail(string $objectPath, string $binary, string $contentType = 'application/octet-stream'): string
+    {
+        if (!self::isConfigured()) {
+            throw new \RuntimeException('Konfigurasi Supabase Storage (AWS_ENDPOINT, AWS_BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY) belum lengkap.');
+        }
+
+        $res = self::sendRequest('PUT', $objectPath, $binary, $contentType);
+        if (!$res['ok']) {
+            throw new \RuntimeException("Upload ke Supabase Storage gagal (HTTP {$res['status']}): {$res['body']}");
+        }
+
+        return self::publicUrl($objectPath);
     }
 
     public static function deleteByUrl(?string $oldUrl): void
@@ -174,8 +208,7 @@ class SupabaseStorageService
 
         if (self::isConfigured()) {
             self::deleteByUrl($oldUrl);
-            self::put($path, $binary, $mime);
-            return self::publicUrl($path);
+            return self::putOrFail($path, $binary, $mime);
         }
 
         File::ensureDirectoryExists(storage_path("app/public/{$folder}"));

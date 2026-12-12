@@ -2,13 +2,17 @@
 
 namespace App\Filament\Resources\Products\Schemas;
 
+use App\Services\SupabaseStorageService;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\Repeater;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Str;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class ProductForm
 {
@@ -52,7 +56,30 @@ class ProductForm
                     ->directory('products')
                     ->formatStateUsing(fn ($state) => ($state && str_starts_with($state, 'http')) ? null : $state)
                     ->dehydrated(fn ($state) => filled($state))
-                    ->helperText(fn ($record) => $record?->image ? 'Gambar saat ini sudah tersimpan di Supabase. Upload baru hanya jika ingin mengganti.' : null),
+                    ->saveUploadedFileUsing(function (TemporaryUploadedFile $file, $record): string {
+                        $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+                        $mime = $file->getMimeType() ?: 'image/jpeg';
+                        $objectPath = 'products/' . Str::ulid() . '.' . $ext;
+                        $binary = $file->get();
+
+                        try {
+                            if ($record?->image) {
+                                SupabaseStorageService::deleteByUrl($record->image);
+                            }
+
+                            return SupabaseStorageService::putOrFail($objectPath, $binary, $mime);
+                        } catch (\Throwable $e) {
+                            Notification::make()
+                                ->title('Gagal upload gambar ke Supabase')
+                                ->body($e->getMessage())
+                                ->danger()
+                                ->persistent()
+                                ->send();
+
+                            throw $e;
+                        }
+                    })
+                    ->helperText(fn ($record) => $record?->image ? 'Gambar saat ini: ' . $record->image . ' — Upload baru hanya jika ingin mengganti.' : null),
                 
                 Section::make('Resep Bahan Baku')
                     ->description('Tentukan bahan baku yang dibutuhkan per porsi produk ini')
