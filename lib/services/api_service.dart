@@ -60,9 +60,11 @@ class ApiService {
               }
             }
 
-            final branchId = prefs.getInt('active_branch_id');
-            if (branchId != null) {
-              options.headers['X-Branch-Id'] = branchId.toString();
+            if (options.headers['X-Branch-Id'] == null) {
+              final branchId = prefs.getInt('active_branch_id');
+              if (branchId != null) {
+                options.headers['X-Branch-Id'] = branchId.toString();
+              }
             }
           } catch (e) {
             developer.log('Interceptor error: $e');
@@ -76,6 +78,14 @@ class ApiService {
 
   void setToken(String token) {
     _dio.options.headers['Authorization'] = 'Bearer $token';
+  }
+
+  void setBranchId(int? branchId) {
+    if (branchId != null && branchId > 0) {
+      _dio.options.headers['X-Branch-Id'] = branchId.toString();
+    } else {
+      _dio.options.headers.remove('X-Branch-Id');
+    }
   }
 
   void clearToken() {

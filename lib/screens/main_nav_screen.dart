@@ -534,9 +534,12 @@ class _MainNavScreenState extends State<MainNavScreen> {
               body: SafeArea(
                 child: Stack(
                   children: [
-                    AnimatedIndexedStack(
-                      index: _selectedIndex,
-                      children: _pages,
+                    KeyedSubtree(
+                      key: ValueKey('tablet_branch_${context.watch<AuthProvider>().activeBranchId}'),
+                      child: AnimatedIndexedStack(
+                        index: _selectedIndex,
+                        children: _pages,
+                      ),
                     ),
                     if (!cart.isShiftOpen && _pages[_selectedIndex] is HomeTab)
                       Positioned.fill(
@@ -689,9 +692,12 @@ class _MainNavScreenState extends State<MainNavScreen> {
       body: Stack(
         children: [
           SafeArea(
-            child: AnimatedIndexedStack(
-              index: _selectedIndex,
-              children: _pages,
+            child: KeyedSubtree(
+              key: ValueKey('mobile_branch_${context.watch<AuthProvider>().activeBranchId}'),
+              child: AnimatedIndexedStack(
+                index: _selectedIndex,
+                children: _pages,
+              ),
             ),
           ),
           if (!cart.isShiftOpen && _pages[_selectedIndex] is HomeTab)

@@ -63,6 +63,7 @@ class AuthProvider with ChangeNotifier {
     final storedBranchName = prefs.getString('active_branch_name');
     if (storedBranchId != null && storedBranchName != null) {
       _activeBranch = Branch(id: storedBranchId, name: storedBranchName);
+      _apiService.setBranchId(storedBranchId);
     }
 
     if (_token != null) {
@@ -137,6 +138,7 @@ class AuthProvider with ChangeNotifier {
 
   Future<void> setActiveBranch(Branch branch, {bool notify = true}) async {
     _activeBranch = branch;
+    _apiService.setBranchId(branch.id);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt('active_branch_id', branch.id);
     await prefs.setString('active_branch_name', branch.name);
@@ -148,6 +150,7 @@ class AuthProvider with ChangeNotifier {
 
   Future<void> clearActiveBranch() async {
     _activeBranch = null;
+    _apiService.setBranchId(null);
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('active_branch_id');
     await prefs.remove('active_branch_name');
@@ -185,6 +188,7 @@ class AuthProvider with ChangeNotifier {
             (b) => b.id == storedBranchId,
             orElse: () => _branches.first,
           );
+          _apiService.setBranchId(_activeBranch?.id);
         } else if (_branches.isNotEmpty) {
           await setActiveBranch(_branches.first, notify: false);
         }
@@ -223,6 +227,7 @@ class AuthProvider with ChangeNotifier {
     _branches = [];
     _activeBranch = null;
     _isAuthenticated = false;
+    _apiService.setBranchId(null);
     _apiService.clearToken();
 
     final prefs = await SharedPreferences.getInstance();
