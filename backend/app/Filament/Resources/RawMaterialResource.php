@@ -49,7 +49,7 @@ class RawMaterialResource extends Resource
                             ->default(true),
                         FileUpload::make('image')
                             ->image()
-                            ->disk('public')
+                            ->disk('s3')
                             ->directory('raw-materials')
                             ->columnSpanFull(),
                     ])->columns(2),
@@ -120,7 +120,7 @@ class RawMaterialResource extends Resource
             ->columns([
                 Tables\Columns\ImageColumn::make('image')
                     ->circular()
-                    ->disk('public'),
+                    ->disk('s3'),
                 Tables\Columns\TextColumn::make('name')
                     ->label('Nama')
                     ->description(fn ($record) => $record->brand)

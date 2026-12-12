@@ -48,7 +48,7 @@ class ProductForm
                         : 'Otomatis dihitung setelah simpan'),
                 FileUpload::make('image')
                     ->image()
-                    ->disk('public')
+                    ->disk('s3')
                     ->directory('products'),
                 
                 Section::make('Resep Bahan Baku')

@@ -20,7 +20,7 @@ class CategoriesTable
                 TextColumn::make('slug')
                     ->searchable(),
                 ImageColumn::make('image')
-                    ->disk('public'),
+                    ->disk('s3'),
                 TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()

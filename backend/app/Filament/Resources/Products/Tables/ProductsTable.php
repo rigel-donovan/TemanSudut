@@ -19,7 +19,7 @@ class ProductsTable
             ->columns([
                 ImageColumn::make('image')
                     ->circular()
-                    ->disk('public')
+                    ->disk('s3')
                     ->toggleable(),
                 TextColumn::make('name')
                     ->label('Produk')
