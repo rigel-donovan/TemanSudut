@@ -8,6 +8,7 @@ use App\Models\Branch;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 
 class FinanceController extends Controller
 {
@@ -79,7 +80,7 @@ class FinanceController extends Controller
     /** PUT /finance-entries/{id} */
     public function update(Request $request, int $id)
     {
-        $entry = FinanceEntry::findOrFail($id);
+        $entry = FinanceEntry::where('branch_id', Branch::currentId($request))->findOrFail($id);
 
         $validated = $request->validate([
             'type' => 'sometimes|in:income,expense',
@@ -97,7 +98,8 @@ class FinanceController extends Controller
     }
     public function destroy(int $id)
     {
-        FinanceEntry::findOrFail($id)->delete();
+        $entry = FinanceEntry::where('branch_id', Branch::currentId())->findOrFail($id);
+        $entry->delete();
         return response()->json(['message' => 'Catatan berhasil dihapus']);
     }
 

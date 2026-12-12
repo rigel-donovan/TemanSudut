@@ -65,9 +65,20 @@ class Branch extends Model
     public static function currentId(?\Illuminate\Http\Request $request = null): int
     {
         $request = $request ?? request();
-        $branchId = $request->header('X-Branch-Id') ?? $request->input('branch_id') ?? $request->query('branch_id');
-        if ($branchId) {
-            return (int) $branchId;
+        $branchId = (int) ($request->header('X-Branch-Id') ?? $request->input('branch_id') ?? $request->query('branch_id') ?? 0);
+        if ($branchId > 0 && auth()->check()) {
+            $user = auth()->user();
+            // Owner can access all branches
+            if (method_exists($user, 'isOwner') && $user->isOwner()) {
+                return $branchId;
+            }
+            // Verify user has access to the requested branch
+            if ($user->branches()->whereKey($branchId)->exists()) {
+                return $branchId;
+            }
+            // User does not have access to the requested branch; fall through to default
+        } elseif ($branchId > 0) {
+            // Not authenticated but branch_id provided — ignore it
         }
         try {
             if (auth()->check()) {

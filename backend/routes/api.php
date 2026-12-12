@@ -13,7 +13,7 @@ use App\Http\Controllers\Api\RawMaterialController;
 use App\Http\Controllers\Api\BranchController;
 use Illuminate\Support\Facades\Storage;
 
-Route::post('/login', [AuthController::class, 'login']);
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 
 Route::get('/permissions', [PermissionController::class, 'index']);
 Route::get('/branches', [BranchController::class, 'index']);
@@ -26,7 +26,7 @@ Route::get('/images/{path}', function ($path) {
         $mime = $disk->mimeType($path);
         return response($file, 200)->header('Content-Type', $mime);
     }
-    
+
     if (Storage::disk('public')->exists($path)) {
         $file = Storage::disk('public')->get($path);
         /** @var \Illuminate\Filesystem\FilesystemAdapter $diskPublic */
@@ -34,37 +34,32 @@ Route::get('/images/{path}', function ($path) {
         $mime = $diskPublic->mimeType($path);
         return response($file, 200)->header('Content-Type', $mime);
     }
-    
+
     abort(404);
 })->where('path', '.*');
 
+// Categories
+Route::get('/categories', [CategoryController::class, 'index']);
 
-    // Categories
-    Route::get('/categories', [CategoryController::class, 'index']);
+// Products
+Route::get('/products', [ProductController::class, 'index']);
+Route::get('/products/{id}', [ProductController::class, 'show']);
 
-    // Products
-    Route::get('/products', [ProductController::class, 'index']);
-    Route::get('/products/{id}', [ProductController::class, 'show']);
-
-    // Tables
-    Route::get('/tables', [TableController::class, 'index']);
-    Route::get('/tables/available', [TableController::class, 'available']);
-
-    Route::get('/transactions/export/excel', [TransactionController::class, 'exportExcel']);
-    Route::get('/transactions/export/pdf', [TransactionController::class, 'exportPdf']);
-    Route::get('/transactions/{id}/receipt', [TransactionController::class, 'exportReceiptPdf']);
+// Tables
+Route::get('/tables', [TableController::class, 'index']);
+Route::get('/tables/available', [TableController::class, 'available']);
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/user', [AuthController::class, 'me']);
     Route::put('/profile', [AuthController::class, 'updateProfile']);
     Route::put('/profile/password', [AuthController::class, 'changePassword']);
-    
+
     // Shifts
     Route::get('/shifts/current', [ShiftController::class, 'current']);
     Route::post('/shifts/open', [ShiftController::class, 'open']);
     Route::post('/shifts/close', [ShiftController::class, 'close']);
-    
+
     // Transactions
     Route::post('/transactions', [TransactionController::class, 'store']);
     Route::post('/transactions/save', [TransactionController::class, 'saveTransaction']);
@@ -76,7 +71,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/transactions/{id}/status', [TransactionController::class, 'updateStatus']);
     Route::delete('/transactions/{id}', [TransactionController::class, 'destroy']);
     Route::get('/transactions/history', [TransactionController::class, 'history']);
-    
+
+    // Export — POST with token in Authorization header (CRITICAL-1 fix)
+    Route::post('/transactions/export/excel', [TransactionController::class, 'exportExcel']);
+    Route::post('/transactions/export/pdf', [TransactionController::class, 'exportPdf']);
+    Route::post('/transactions/{id}/receipt', [TransactionController::class, 'exportReceiptPdf']);
+
     // Products (update = owner only, enforced in controller)
     Route::put('/products/{id}', [ProductController::class, 'update']);
 

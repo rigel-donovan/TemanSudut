@@ -1,13 +1,18 @@
 ﻿import 'dart:developer' as developer;
+import 'dart:io' as io;
+import 'dart:typed_data';
 
 import 'package:blue_thermal_printer/blue_thermal_printer.dart';
+import 'package:dio/dio.dart';
 import 'package:esc_pos_utils/esc_pos_utils.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/api_service.dart';
 import '../utils/app_format.dart';
 import 'printer_service.dart';
+
+const _secureStorage = FlutterSecureStorage();
 
 PrinterService getPrinterService() => PrinterServiceMobile();
 
@@ -54,14 +59,22 @@ class PrinterServiceMobile implements PrinterService {
 
   @override
   Future<void> downloadReceiptPdf(int transactionId) async {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('auth_token') ?? '';
-    final url = Uri.parse(
-      '${ApiService.baseUrl}/transactions/$transactionId/receipt?token=$token',
+    final token = await _secureStorage.read(key: 'auth_token') ?? '';
+    final dio = Dio();
+    final response = await dio.post(
+      '${ApiService.baseUrl}/transactions/$transactionId/receipt',
+      options: Options(
+        headers: {'Authorization': 'Bearer $token'},
+        responseType: ResponseType.bytes,
+      ),
     );
-
-    if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
-      throw Exception('Could not launch $url');
+    final bytes = Uint8List.fromList(response.data as List<int>);
+    final dir = io.Directory.systemTemp;
+    final file = io.File('${dir.path}/receipt_$transactionId.pdf');
+    await file.writeAsBytes(bytes);
+    final uri = Uri.file(file.path);
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      throw Exception('Could not open receipt PDF');
     }
   }
 

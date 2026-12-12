@@ -9,16 +9,28 @@ class AddCorsHeaders
 {
     public function handle(Request $request, Closure $next)
     {
+        $allowedOrigins = array_filter(array_map('trim', explode(',', env('CORS_ALLOWED_ORIGINS', 'https://temansudut.vercel.app'))));
+        $origin = $request->header('Origin');
+
         if ($request->isMethod('OPTIONS')) {
-            return response('', 200)
-                ->header('Access-Control-Allow-Origin', '*')
+            $response = response('', 200)
                 ->header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
                 ->header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, X-Branch-Id');
+
+            if ($origin && in_array($origin, $allowedOrigins)) {
+                $response->headers->set('Access-Control-Allow-Origin', $origin);
+            }
+
+            return $response;
         }
 
         $response = $next($request);
 
-        $response->headers->set('Access-Control-Allow-Origin', '*');
+        if ($origin && in_array($origin, $allowedOrigins)) {
+            $response->headers->set('Access-Control-Allow-Origin', $origin);
+        }
+        // Non-browser requests (mobile app) have no Origin header — no CORS header needed
+
         $response->headers->set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
         $response->headers->set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, X-Branch-Id');
 

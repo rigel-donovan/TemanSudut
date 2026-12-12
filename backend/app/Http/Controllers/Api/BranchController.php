@@ -219,9 +219,11 @@ class BranchController extends Controller
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
+            \Illuminate\Support\Facades\Log::error('Clone catalog failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+            $message = app()->environment('production') ? 'Operation failed. Please try again.' : $e->getMessage();
             return response()->json([
                 'status' => 'error',
-                'message' => 'Gagal menyalin katalog: ' . $e->getMessage(),
+                'message' => $message,
             ], 500);
         }
     }
@@ -274,9 +276,11 @@ class BranchController extends Controller
                 'errors' => $e->errors(),
             ], 422);
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Delete branch failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+            $message = app()->environment('production') ? 'Operation failed. Please try again.' : $e->getMessage();
             return response()->json([
                 'status' => 'error',
-                'message' => $e->getMessage(),
+                'message' => $message,
             ], 400);
         }
     }

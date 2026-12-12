@@ -2,12 +2,16 @@ import 'dart:developer' as developer;
 
 import 'package:dio/dio.dart';
 import 'dart:convert';
+import 'package:flutter/foundation.dart' hide Category;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/category.dart';
 import '../models/product.dart';
 import '../models/table_model.dart';
 import '../models/raw_material.dart';
 import '../models/branch.dart';
+
+const _secureStorage = FlutterSecureStorage();
 
 class ApiService {
   static final ApiService _instance = ApiService._internal();
@@ -40,7 +44,7 @@ class ApiService {
           final prefs = await SharedPreferences.getInstance();
 
           if (options.headers['Authorization'] == null) {
-            final token = prefs.getString('auth_token');
+            final token = await _secureStorage.read(key: 'auth_token');
             if (token != null) {
               options.headers['Authorization'] = 'Bearer $token';
             }
@@ -93,7 +97,9 @@ class ApiService {
         '/login',
         data: {'email': email.trim(), 'password': password},
       );
-      developer.log('Login Success Response: ${response.data}');
+      if (kDebugMode) {
+        developer.log('Login Success Response: ${response.data}');
+      }
       return response.data;
     } catch (e) {
       if (e is DioException) {

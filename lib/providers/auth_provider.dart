@@ -1,10 +1,13 @@
 import 'dart:developer' as developer;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/branch.dart';
 import '../services/api_service.dart';
 import '../services/cache_service.dart';
+
+const _secureStorage = FlutterSecureStorage();
 
 class AuthProvider with ChangeNotifier {
   final ApiService _apiService = ApiService();
@@ -45,7 +48,7 @@ class AuthProvider with ChangeNotifier {
 
   Future<void> _loadStoredData() async {
     final prefs = await SharedPreferences.getInstance();
-    _token = prefs.getString('auth_token');
+    _token = await _secureStorage.read(key: 'auth_token');
 
     final storedBranchId = prefs.getInt('active_branch_id');
     final storedBranchName = prefs.getString('active_branch_name');
@@ -74,11 +77,8 @@ class AuthProvider with ChangeNotifier {
         _role = response['user']?['role'] ?? 'cashier';
         developer.log('Set role to: $_role');
 
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('auth_token', _token!);
+        await _secureStorage.write(key: 'auth_token', value: _token!);
         _apiService.setToken(_token!);
-
-        // Parse branches
         if (response['branches'] != null && response['branches'] is List && (response['branches'] as List).isNotEmpty) {
           final list = response['branches'] as List;
           _branches = list.map((item) => Branch.fromJson(item as Map<String, dynamic>)).toList();
@@ -207,7 +207,7 @@ class AuthProvider with ChangeNotifier {
     _apiService.clearToken();
 
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('auth_token');
+    await _secureStorage.delete(key: 'auth_token');
     await prefs.remove('active_branch_id');
     await prefs.remove('active_branch_name');
     await CacheService.invalidateAll();

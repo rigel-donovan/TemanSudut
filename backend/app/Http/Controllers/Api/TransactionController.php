@@ -162,7 +162,21 @@ class TransactionController extends Controller
                 $ext = strtolower($type[1]);
                 $mime = "image/{$ext}";
             }
+            $allowedExts = ['jpg', 'jpeg', 'png', 'webp'];
+            if (!in_array($ext, $allowedExts)) {
+                return null;
+            }
             $binary = base64_decode($imageData);
+            if ($binary === false) {
+                return null;
+            }
+            if (strlen($binary) > 5 * 1024 * 1024) {
+                return null;
+            }
+            $imgInfo = @getimagesizefromstring($binary);
+            if (!$imgInfo) {
+                return null;
+            }
         }
 
         if ($binary === null || $binary === false) {
@@ -236,7 +250,7 @@ class TransactionController extends Controller
             'amount_received' => 'nullable|numeric',
             'change_amount' => 'nullable|numeric',
             'completion_photo' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
-            'completion_photo_base64' => 'nullable|string',
+            'completion_photo_base64' => 'nullable|string|max:7000000',
         ]);
 
         try {
@@ -383,7 +397,9 @@ class TransactionController extends Controller
 
         } catch (\Exception $e) {
             DB::rollBack();
-            return response()->json(['message' => 'Transaction failed', 'error' => $e->getMessage()], 500);
+            Log::error('Transaction store failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+            $message = app()->environment('production') ? 'Transaction failed. Please try again.' : $e->getMessage();
+            return response()->json(['message' => $message], 500);
         }
     }
 
@@ -560,7 +576,9 @@ class TransactionController extends Controller
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
-            return response()->json(['success' => false, 'error' => $e->getMessage()], 500);
+            Log::error('Save transaction failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+            $message = app()->environment('production') ? 'Transaction failed. Please try again.' : $e->getMessage();
+            return response()->json(['success' => false, 'error' => $message], 500);
         }
     }
 
@@ -682,20 +700,15 @@ class TransactionController extends Controller
             return response()->json(['success' => true, 'transaction' => $transaction->fresh()]);
         } catch (\Exception $e) {
             DB::rollBack();
-            return response()->json(['success' => false, 'error' => $e->getMessage()], 500);
+            Log::error('Activate saved transaction failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+            $message = app()->environment('production') ? 'Transaction failed. Please try again.' : $e->getMessage();
+            return response()->json(['success' => false, 'error' => $message], 500);
         }
     }
 
     private function resolveUser(Request $request)
     {
-        $user = auth('sanctum')->user();
-
-        if (!$user && $request->filled('token')) {
-            $token = \Laravel\Sanctum\PersonalAccessToken::findToken($request->token);
-            if ($token) {
-                $user = $token->tokenable;
-            }
-        }
+        return auth('sanctum')->user();
 
         return $user;
     }
@@ -719,7 +732,9 @@ class TransactionController extends Controller
             $transactions = $this->getFilteredHistoryQuery($request->query('filter'))->limit(2000)->get();
             return \Maatwebsite\Excel\Facades\Excel::download(new \App\Exports\HistoryExport($transactions), 'history_transactions.xlsx');
         } catch (\Exception $e) {
-            return response()->json(['message' => 'Export gagal: ' . $e->getMessage()], 500);
+            Log::error('Export Excel failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+            $message = app()->environment('production') ? 'Export failed. Please try again.' : $e->getMessage();
+            return response()->json(['message' => $message], 500);
         }
     }
 
@@ -774,7 +789,9 @@ class TransactionController extends Controller
 
             return $pdf->download('history_transactions.pdf');
         } catch (\Exception $e) {
-            return response()->json(['message' => 'Export PDF gagal: ' . $e->getMessage()], 500);
+            Log::error('Export PDF failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+            $message = app()->environment('production') ? 'Export failed. Please try again.' : $e->getMessage();
+            return response()->json(['message' => $message], 500);
         }
     }
 
@@ -787,7 +804,9 @@ class TransactionController extends Controller
         }
 
         /** @var Transaction $transaction */
-        $transaction = Transaction::with(['items.product', 'user', 'table'])->findOrFail($id);
+        $transaction = Transaction::with(['items.product', 'user', 'table'])
+            ->where('branch_id', Branch::currentId($request))
+            ->findOrFail($id);
 
         $logoBase64 = $this->getCompressedLogoBase64();
 
@@ -823,7 +842,7 @@ class TransactionController extends Controller
 
     public function updateStatus(Request $request, int $id)
     {
-        $transaction = Transaction::findOrFail($id);
+        $transaction = Transaction::where('branch_id', Branch::currentId($request))->findOrFail($id);
 
         $rules = [
             'kitchen_status' => 'required|in:pending,processing,completed',
@@ -835,7 +854,7 @@ class TransactionController extends Controller
         // If status is completed, either completion_photo or completion_photo_base64 must be present
         if ($request->kitchen_status === 'completed') {
             $rules['completion_photo'] = 'required_without:completion_photo_base64|nullable|image|mimes:jpeg,png,jpg,webp|max:5120';
-            $rules['completion_photo_base64'] = 'required_without:completion_photo|nullable|string';
+            $rules['completion_photo_base64'] = 'required_without:completion_photo|nullable|string|max:7000000';
         }
 
         $validated = $request->validate($rules);
@@ -879,7 +898,9 @@ class TransactionController extends Controller
 
     public function destroy(int $id)
     {
-        $transaction = Transaction::with(['items.product.ingredients.rawMaterial'])->findOrFail($id);
+        $transaction = Transaction::with(['items.product.ingredients.rawMaterial'])
+            ->where('branch_id', Branch::currentId())
+            ->findOrFail($id);
 
         if ($transaction->payment_status === 'paid') {
             return response()->json(['message' => 'Pesanan yang sudah dibayar tidak dapat dihapus'], 400);
@@ -921,7 +942,9 @@ class TransactionController extends Controller
             return response()->json(['message' => 'Pesanan berhasil dihapus']);
         } catch (\Exception $e) {
             DB::rollBack();
-            return response()->json(['message' => 'Gagal menghapus pesanan', 'error' => $e->getMessage()], 500);
+            Log::error('Delete transaction failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+            $message = app()->environment('production') ? 'Transaction failed. Please try again.' : $e->getMessage();
+            return response()->json(['message' => $message], 500);
         }
     }
 }
