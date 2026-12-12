@@ -899,10 +899,10 @@ class TransactionController extends Controller
         ]);
     }
 
-    public function destroy(int $id)
+    public function destroy(Request $request, int $id)
     {
         $transaction = Transaction::with(['items.product.ingredients.rawMaterial'])
-            ->where('branch_id', Branch::currentId())
+            ->where('branch_id', Branch::currentId($request))
             ->findOrFail($id);
 
         if ($transaction->payment_status === 'paid') {
