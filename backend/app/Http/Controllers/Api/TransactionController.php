@@ -11,6 +11,7 @@ use App\Models\Branch;
 use App\Models\ActivityLog;
 use App\Models\RawMaterial;
 use App\Models\StockLog;
+use App\Services\SupabaseStorageService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -69,133 +70,18 @@ class TransactionController extends Controller
     }
 
     /**
-     * Send an AWS Signature V4 signed request to Supabase Storage (S3-compatible)
-     * without requiring the heavy aws/aws-sdk-php package.
-     */
-    private function s3Request(string $method, string $objectPath, string $body = '', string $contentType = 'application/octet-stream'): bool
-    {
-        $cfg = config('filesystems.disks.s3');
-        $endpoint = rtrim((string) ($cfg['endpoint'] ?? ''), '/');
-        $bucket   = (string) ($cfg['bucket'] ?? '');
-        $key      = (string) ($cfg['key'] ?? '');
-        $secret   = (string) ($cfg['secret'] ?? '');
-        $region   = (string) ($cfg['region'] ?? 'us-east-1');
-
-        if (!$endpoint || !$bucket || !$key || !$secret) {
-            return false;
-        }
-
-        $objectPath = ltrim($objectPath, '/');
-        $url = "{$endpoint}/{$bucket}/{$objectPath}";
-        $parsed = parse_url($url);
-        $host = $parsed['host'] . (isset($parsed['port']) ? ':' . $parsed['port'] : '');
-        $canonicalUri = '/' . implode('/', array_map('rawurlencode', explode('/', ltrim($parsed['path'] ?? '/', '/'))));
-
-        $amzDate = gmdate('Ymd\THis\Z');
-        $dateShort = gmdate('Ymd');
-        $payloadHash = hash('sha256', $body);
-
-        $canonicalHeaders = "host:{$host}\nx-amz-content-sha256:{$payloadHash}\nx-amz-date:{$amzDate}\n";
-        $signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
-        $canonicalRequest = "{$method}\n{$canonicalUri}\n\n{$canonicalHeaders}\n{$signedHeaders}\n{$payloadHash}";
-
-        $credentialScope = "{$dateShort}/{$region}/s3/aws4_request";
-        $stringToSign = "AWS4-HMAC-SHA256\n{$amzDate}\n{$credentialScope}\n" . hash('sha256', $canonicalRequest);
-
-        $kDate = hash_hmac('sha256', $dateShort, 'AWS4' . $secret, true);
-        $kRegion = hash_hmac('sha256', $region, $kDate, true);
-        $kService = hash_hmac('sha256', 's3', $kRegion, true);
-        $kSigning = hash_hmac('sha256', 'aws4_request', $kService, true);
-        $signature = hash_hmac('sha256', $stringToSign, $kSigning);
-
-        $headers = [
-            'Host'                 => $host,
-            'x-amz-date'           => $amzDate,
-            'x-amz-content-sha256' => $payloadHash,
-            'Authorization'        => "AWS4-HMAC-SHA256 Credential={$key}/{$credentialScope}, SignedHeaders={$signedHeaders}, Signature={$signature}",
-        ];
-
-        $req = Http::withHeaders($headers)->timeout(15);
-        if ($method === 'PUT') {
-            $resp = $req->withBody($body, $contentType)->put($url);
-        } elseif ($method === 'DELETE') {
-            $resp = $req->delete($url);
-        } else {
-            return false;
-        }
-
-        if (!$resp->successful()) {
-            Log::warning('S3 request failed', ['method' => $method, 'url' => $url, 'status' => $resp->status(), 'body' => $resp->body()]);
-        }
-
-        return $resp->successful();
-    }
-
-    /**
-     * Upload completion photo (file or base64) to Supabase Storage (S3-compatible HTTP),
-     * falling back to local public disk if S3 env vars are not set.
+     * Upload completion photo (file or base64) to Supabase Storage via shared helper.
      */
     private function uploadCompletionPhoto(Request $request, int $transactionId, ?string $oldPhotoUrl = null): ?string
     {
-        $publicBaseUrl = rtrim((string) config('filesystems.disks.s3.url', ''), '/');
-        $useS3 = !empty(config('filesystems.disks.s3.endpoint')) && !empty(config('filesystems.disks.s3.bucket'));
-
-        // Hapus foto lama di Supabase jika ada
-        if ($useS3 && $oldPhotoUrl && $publicBaseUrl && str_starts_with($oldPhotoUrl, $publicBaseUrl)) {
-            $oldPath = ltrim(substr($oldPhotoUrl, strlen($publicBaseUrl)), '/');
-            $this->s3Request('DELETE', $oldPath);
-        }
-
-        $binary = null;
-        $ext = 'jpg';
-        $mime = 'image/jpeg';
-
-        if ($request->hasFile('completion_photo')) {
-            $file = $request->file('completion_photo');
-            $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
-            $mime = $file->getMimeType() ?: 'image/jpeg';
-            $binary = file_get_contents($file->getRealPath());
-        } elseif ($request->filled('completion_photo_base64')) {
-            $imageData = $request->completion_photo_base64;
-            if (preg_match('/^data:image\/(\w+);base64,/', $imageData, $type)) {
-                $imageData = substr($imageData, strpos($imageData, ',') + 1);
-                $ext = strtolower($type[1]);
-                $mime = "image/{$ext}";
-                $allowedExts = ['jpg', 'jpeg', 'png', 'webp'];
-                if (!in_array($ext, $allowedExts)) {
-                    return null;
-                }
-                $binary = base64_decode($imageData);
-                if ($binary === false) {
-                    return null;
-                }
-                if (strlen($binary) > 5 * 1024 * 1024) {
-                    return null;
-                }
-                $imgInfo = @getimagesizefromstring($binary);
-                if (!$imgInfo) {
-                    return null;
-                }
-            } else {
-                // Reject payload without MIME prefix — extension cannot be verified
-                return null;
-            }
-        }
-
-        if ($binary === null || $binary === false) {
-            return null;
-        }
-
-        $path = 'completion_photos/completion_' . $transactionId . '_' . time() . '.' . $ext;
-
-        if ($useS3) {
-            $this->s3Request('PUT', $path, $binary, $mime);
-            return $publicBaseUrl ? "{$publicBaseUrl}/{$path}" : $path;
-        }
-
-        File::ensureDirectoryExists(storage_path('app/public/completion_photos'));
-        Storage::disk('public')->put($path, $binary);
-        return url('storage/' . $path);
+        return SupabaseStorageService::uploadFromRequest(
+            $request,
+            'completion_photo',
+            'completion_photo_base64',
+            'completion_photos',
+            'completion_' . $transactionId,
+            $oldPhotoUrl
+        );
     }
 
     /**

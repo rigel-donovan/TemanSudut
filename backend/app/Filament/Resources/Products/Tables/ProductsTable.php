@@ -19,7 +19,7 @@ class ProductsTable
             ->columns([
                 ImageColumn::make('image')
                     ->circular()
-                    ->disk('s3')
+                    ->getStateUsing(fn ($record) => $record->image_url)
                     ->toggleable(),
                 TextColumn::make('name')
                     ->label('Produk')

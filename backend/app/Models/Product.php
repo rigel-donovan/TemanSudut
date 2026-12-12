@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Services\SupabaseStorageService;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 
 class Product extends Model
 {
@@ -13,7 +15,32 @@ class Product extends Model
         'hpp' => 'decimal:2',
     ];
 
-    protected $appends = ['profit'];
+    protected $appends = ['profit', 'image_url'];
+
+    protected static function booted(): void
+    {
+        static::saving(function (Product $product) {
+            if ($product->isDirty('image') && !empty($product->image) && !str_starts_with($product->image, 'http')) {
+                if (SupabaseStorageService::isConfigured() && Storage::disk('public')->exists($product->image)) {
+                    $localPath = $product->image;
+                    $binary = Storage::disk('public')->get($localPath);
+                    $ext = strtolower(pathinfo($localPath, PATHINFO_EXTENSION) ?: 'jpg');
+                    $mime = match ($ext) {
+                        'png' => 'image/png',
+                        'webp' => 'image/webp',
+                        'gif' => 'image/gif',
+                        default => 'image/jpeg',
+                    };
+
+                    SupabaseStorageService::deleteByUrl($product->getOriginal('image'));
+                    SupabaseStorageService::put($localPath, $binary, $mime);
+                    Storage::disk('public')->delete($localPath);
+
+                    $product->image = SupabaseStorageService::publicUrl($localPath);
+                }
+            }
+        });
+    }
 
     public function branch()
     {
@@ -90,5 +117,14 @@ class Product extends Model
     public function getProfitAttribute(): float
     {
         return (float) $this->price - (float) $this->hpp;
+    }
+
+    public function getImageUrlAttribute(): ?string
+    {
+        if (empty($this->image)) {
+            return null;
+        }
+
+        return SupabaseStorageService::publicUrl($this->image);
     }
 }

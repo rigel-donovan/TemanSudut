@@ -32,7 +32,7 @@ class Product {
       price: double.tryParse(json['price'].toString()) ?? 0.0,
       stock: int.tryParse(json['stock'].toString()) ?? 0,
       isActive: json['is_active'] == 1 || json['is_active'] == true || json['is_active'] == "1",
-      image: json['image'],
+      image: json['image_url'] ?? json['image'],
       category: json['category'] != null ? Category.fromJson(json['category']) : null,
     );
   }

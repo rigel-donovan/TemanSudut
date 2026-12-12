@@ -48,8 +48,11 @@ class ProductForm
                         : 'Otomatis dihitung setelah simpan'),
                 FileUpload::make('image')
                     ->image()
-                    ->disk('s3')
-                    ->directory('products'),
+                    ->disk('public')
+                    ->directory('products')
+                    ->formatStateUsing(fn ($state) => ($state && str_starts_with($state, 'http')) ? null : $state)
+                    ->dehydrated(fn ($state) => filled($state))
+                    ->helperText(fn ($record) => $record?->image ? 'Gambar saat ini sudah tersimpan di Supabase. Upload baru hanya jika ingin mengganti.' : null),
                 
                 Section::make('Resep Bahan Baku')
                     ->description('Tentukan bahan baku yang dibutuhkan per porsi produk ini')

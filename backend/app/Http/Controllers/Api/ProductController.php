@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use App\Models\Product;
 use App\Models\Branch;
 use App\Models\ActivityLog;
+use App\Services\SupabaseStorageService;
 
 class ProductController extends Controller
 {
@@ -54,14 +55,29 @@ class ProductController extends Controller
         }
         
         $request->validate([
-            'stock' => 'sometimes|integer|min:0',
-            'price' => 'sometimes|numeric|min:0',
+            'name'         => 'sometimes|string|max:255',
+            'stock'        => 'sometimes|integer',
+            'price'        => 'sometimes|numeric|min:0',
+            'image'        => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
+            'image_base64' => 'nullable|string',
         ]);
 
         $oldStock = $product->stock;
         $oldPrice = $product->price;
-        
-        $product->update($request->only(['stock', 'price', 'is_active']));
+
+        $updateData = $request->only(['name', 'stock', 'price', 'is_active']);
+        if ($imageUrl = SupabaseStorageService::uploadFromRequest(
+            $request,
+            'image',
+            'image_base64',
+            'products',
+            'product_' . $product->id,
+            $product->image
+        )) {
+            $updateData['image'] = $imageUrl;
+        }
+
+        $product->update($updateData);
 
         // Audit Log
         $userName = $user->name ?? 'Sistem';
