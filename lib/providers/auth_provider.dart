@@ -1,5 +1,6 @@
 import 'dart:developer' as developer;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -48,7 +49,15 @@ class AuthProvider with ChangeNotifier {
 
   Future<void> _loadStoredData() async {
     final prefs = await SharedPreferences.getInstance();
-    _token = await _secureStorage.read(key: 'auth_token');
+    if (kIsWeb) {
+      _token = prefs.getString('auth_token_web');
+    } else {
+      try {
+        _token = await _secureStorage.read(key: 'auth_token');
+      } catch (_) {
+        _token = prefs.getString('auth_token_web');
+      }
+    }
 
     final storedBranchId = prefs.getInt('active_branch_id');
     final storedBranchName = prefs.getString('active_branch_name');
@@ -77,7 +86,17 @@ class AuthProvider with ChangeNotifier {
         _role = response['user']?['role'] ?? 'cashier';
         developer.log('Set role to: $_role');
 
-        await _secureStorage.write(key: 'auth_token', value: _token!);
+        if (kIsWeb) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('auth_token_web', _token!);
+        } else {
+          try {
+            await _secureStorage.write(key: 'auth_token', value: _token!);
+          } catch (_) {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setString('auth_token_web', _token!);
+          }
+        }
         _apiService.setToken(_token!);
         if (response['branches'] != null && response['branches'] is List && (response['branches'] as List).isNotEmpty) {
           final list = response['branches'] as List;
@@ -207,7 +226,12 @@ class AuthProvider with ChangeNotifier {
     _apiService.clearToken();
 
     final prefs = await SharedPreferences.getInstance();
-    await _secureStorage.delete(key: 'auth_token');
+    await prefs.remove('auth_token_web');
+    if (!kIsWeb) {
+      try {
+        await _secureStorage.delete(key: 'auth_token');
+      } catch (_) {}
+    }
     await prefs.remove('active_branch_id');
     await prefs.remove('active_branch_name');
     await CacheService.invalidateAll();

@@ -41,18 +41,31 @@ class ApiService {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final prefs = await SharedPreferences.getInstance();
+          try {
+            final prefs = await SharedPreferences.getInstance();
 
-          if (options.headers['Authorization'] == null) {
-            final token = await _secureStorage.read(key: 'auth_token');
-            if (token != null) {
-              options.headers['Authorization'] = 'Bearer $token';
+            if (options.headers['Authorization'] == null && options.path != '/login') {
+              String? token;
+              if (kIsWeb) {
+                token = prefs.getString('auth_token_web');
+              } else {
+                try {
+                  token = await _secureStorage.read(key: 'auth_token');
+                } catch (_) {
+                  token = prefs.getString('auth_token_web');
+                }
+              }
+              if (token != null && token.isNotEmpty) {
+                options.headers['Authorization'] = 'Bearer $token';
+              }
             }
-          }
 
-          final branchId = prefs.getInt('active_branch_id');
-          if (branchId != null) {
-            options.headers['X-Branch-Id'] = branchId.toString();
+            final branchId = prefs.getInt('active_branch_id');
+            if (branchId != null) {
+              options.headers['X-Branch-Id'] = branchId.toString();
+            }
+          } catch (e) {
+            developer.log('Interceptor error: $e');
           }
 
           handler.next(options);

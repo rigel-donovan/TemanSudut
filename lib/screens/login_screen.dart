@@ -513,20 +513,24 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     setState(() => _isLoading = true);
+    bool success = false;
     final auth = Provider.of<AuthProvider>(context, listen: false);
-    bool success = await auth.login(email, password);
-
-    if (mounted) {
-      setState(() => _isLoading = false);
-      if (!success) {
-        final errorMsg = auth.errorMessage ?? 'Login gagal. Silakan cek kembali akun Anda.';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(errorMsg),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
+    try {
+      success = await auth.login(email, password);
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
       }
+    }
+
+    if (mounted && !success) {
+      final errorMsg = auth.errorMessage ?? 'Login gagal. Silakan cek kembali akun Anda.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(errorMsg),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
     }
   }
 }
