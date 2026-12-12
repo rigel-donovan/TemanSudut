@@ -161,20 +161,23 @@ class TransactionController extends Controller
                 $imageData = substr($imageData, strpos($imageData, ',') + 1);
                 $ext = strtolower($type[1]);
                 $mime = "image/{$ext}";
-            }
-            $allowedExts = ['jpg', 'jpeg', 'png', 'webp'];
-            if (!in_array($ext, $allowedExts)) {
-                return null;
-            }
-            $binary = base64_decode($imageData);
-            if ($binary === false) {
-                return null;
-            }
-            if (strlen($binary) > 5 * 1024 * 1024) {
-                return null;
-            }
-            $imgInfo = @getimagesizefromstring($binary);
-            if (!$imgInfo) {
+                $allowedExts = ['jpg', 'jpeg', 'png', 'webp'];
+                if (!in_array($ext, $allowedExts)) {
+                    return null;
+                }
+                $binary = base64_decode($imageData);
+                if ($binary === false) {
+                    return null;
+                }
+                if (strlen($binary) > 5 * 1024 * 1024) {
+                    return null;
+                }
+                $imgInfo = @getimagesizefromstring($binary);
+                if (!$imgInfo) {
+                    return null;
+                }
+            } else {
+                // Reject payload without MIME prefix — extension cannot be verified
                 return null;
             }
         }

@@ -96,9 +96,9 @@ class FinanceController extends Controller
 
         return response()->json($entry->load('user:id,name'));
     }
-    public function destroy(int $id)
+    public function destroy(Request $request, int $id)
     {
-        $entry = FinanceEntry::where('branch_id', Branch::currentId())->findOrFail($id);
+        $entry = FinanceEntry::where('branch_id', Branch::currentId($request))->findOrFail($id);
         $entry->delete();
         return response()->json(['message' => 'Catatan berhasil dihapus']);
     }
