@@ -127,4 +127,13 @@ class Product extends Model
 
         return SupabaseStorageService::publicUrl($this->image);
     }
+
+    public function toArray(): array
+    {
+        $array = parent::toArray();
+        if (!empty($array['image'])) {
+            $array['image'] = $this->image_url;
+        }
+        return $array;
+    }
 }
