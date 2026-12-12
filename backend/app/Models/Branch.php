@@ -66,8 +66,9 @@ class Branch extends Model
     {
         $request = $request ?? request();
         $branchId = (int) ($request->header('X-Branch-Id') ?: ($request->input('branch_id') ?: ($request->query('branch_id') ?: 0)));
-        if ($branchId > 0 && auth()->check()) {
-            $user = auth()->user();
+        $user = $request->user() ?? auth('sanctum')->user() ?? auth()->user();
+
+        if ($branchId > 0 && $user) {
             // Owner can access all branches
             if (method_exists($user, 'isOwner') && $user->isOwner()) {
                 return $branchId;
@@ -81,8 +82,7 @@ class Branch extends Model
             // Not authenticated but branch_id provided — ignore it
         }
         try {
-            if (auth()->check()) {
-                $user = auth()->user();
+            if ($user) {
                 if (!$user->isOwner() && method_exists($user, 'branches')) {
                     $userBranch = $user->branches()->first();
                     if ($userBranch) {
