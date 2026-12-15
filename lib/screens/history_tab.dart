@@ -218,7 +218,14 @@ class HistoryTabState extends State<HistoryTab>
         );
       }
     } catch (e) {
+      debugPrint('Export error ($format): $e');
       if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Terjadi kesalahan saat export: $e'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
       PopupNotification.show(
         context,
         title: 'Gagal Export',
