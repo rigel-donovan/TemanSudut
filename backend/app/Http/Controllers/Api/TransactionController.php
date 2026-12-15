@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Http;
 
 class TransactionController extends Controller
@@ -330,9 +331,13 @@ class TransactionController extends Controller
         } elseif (str_starts_with($filter, 'date_range:')) {
             $parts = explode(',', substr($filter, 11));
             if (count($parts) === 2) {
-                $start = \Carbon\Carbon::parse(trim($parts[0]), $tz)->startOfDay()->format($fmt);
-                $end   = \Carbon\Carbon::parse(trim($parts[1]), $tz)->endOfDay()->format($fmt);
-                $query->whereBetween('created_at', [$start, $end]);
+                try {
+                    $start = \Carbon\Carbon::parse(trim($parts[0]), $tz)->startOfDay()->format($fmt);
+                    $end   = \Carbon\Carbon::parse(trim($parts[1]), $tz)->endOfDay()->format($fmt);
+                    $query->whereBetween('created_at', [$start, $end]);
+                } catch (\Throwable $e) {
+                    // Ignore malformed date_range
+                }
             }
 
         } elseif (str_starts_with($filter, 'week:')) {
@@ -597,9 +602,55 @@ class TransactionController extends Controller
 
     private function resolveUser(Request $request)
     {
-        return auth('sanctum')->user();
+        $user = auth('sanctum')->user();
+        if ($user) {
+            return $user;
+        }
 
-        return $user;
+        // Allow GET browser downloads authenticated via temporary signed URL
+        if ($request->hasValidSignature() && $request->filled('uid')) {
+            $user = \App\Models\User::find((int) $request->query('uid'));
+            if ($user) {
+                Auth::setUser($user);
+                return $user;
+            }
+        }
+
+        // Fallback: personal access token passed via ?token= query param
+        if ($request->filled('token')) {
+            $accessToken = \Laravel\Sanctum\PersonalAccessToken::findToken($request->query('token'));
+            if ($accessToken && $accessToken->tokenable) {
+                $user = $accessToken->tokenable;
+                Auth::setUser($user);
+                return $user;
+            }
+        }
+
+        return null;
+    }
+
+    public function exportSignedUrl(Request $request)
+    {
+        $user = $request->user();
+        if (!$user || !\App\Models\RolePermission::isAllowed('export_history', $user->role)) {
+            return response()->json(['message' => 'Akses ditolak. Anda tidak memiliki izin untuk export.'], 403);
+        }
+
+        $format = $request->input('format', 'pdf');
+        $routeName = $format === 'excel' ? 'api.transactions.export.excel' : 'api.transactions.export.pdf';
+        $branchId = Branch::currentId($request);
+
+        $params = [
+            'uid'       => $user->id,
+            'branch_id' => $branchId,
+        ];
+        if ($request->filled('filter')) {
+            $params['filter'] = $request->input('filter');
+        }
+
+        $signedUrl = URL::temporarySignedRoute($routeName, now()->addMinutes(5), $params);
+
+        return response()->json(['url' => $signedUrl]);
     }
 
     public function exportExcel(Request $request)
@@ -618,7 +669,7 @@ class TransactionController extends Controller
         }
 
         try {
-            $transactions = $this->getFilteredHistoryQuery($request->query('filter'))->limit(2000)->get();
+            $transactions = $this->getFilteredHistoryQuery($request->query('filter'), $request)->limit(2000)->get();
             return \Maatwebsite\Excel\Facades\Excel::download(new \App\Exports\HistoryExport($transactions), 'history_transactions.xlsx');
         } catch (\Exception $e) {
             Log::error('Export Excel failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
@@ -646,7 +697,7 @@ class TransactionController extends Controller
             $filter = $request->query('filter');
 
             // Aggregate by day — works for any number of rows without memory issues
-            $query = $this->getFilteredHistoryQuery($filter);
+            $query = $this->getFilteredHistoryQuery($filter, $request);
 
             $totalProcessed = (clone $query)->sum('total');
             $totalCount = (clone $query)->count();

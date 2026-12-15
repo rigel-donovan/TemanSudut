@@ -88,6 +88,35 @@ class ApiService {
     }
   }
 
+  Future<String?> getExportSignedUrl(String format, {String? filter}) async {
+    try {
+      final response = await _dio.post(
+        '/transactions/export/signed-url',
+        data: {
+          'format': format,
+          if (filter != null && filter.isNotEmpty) 'filter': filter,
+        },
+      );
+      if (response.statusCode == 200 && response.data is Map) {
+        return response.data['url']?.toString();
+      }
+      return null;
+    } catch (e) {
+      developer.log('Failed to get export signed URL: $e');
+      return null;
+    }
+  }
+
+  Future<Response<List<int>>> downloadExportBytes(String format, {String? filter}) async {
+    return _dio.post<List<int>>(
+      '/transactions/export/$format',
+      queryParameters: {
+        if (filter != null && filter.isNotEmpty) 'filter': filter,
+      },
+      options: Options(responseType: ResponseType.bytes),
+    );
+  }
+
   void clearToken() {
     _dio.options.headers.remove('Authorization');
   }

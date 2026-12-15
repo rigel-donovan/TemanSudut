@@ -1,8 +1,7 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'dart:io' as io;
-import 'package:dio/dio.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../services/api_service.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
@@ -11,8 +10,6 @@ import '../utils/app_format.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../services/printer_service.dart';
 import '../widgets/custom_date_range_picker.dart';
-
-const _secureStorage = FlutterSecureStorage();
 
 class HistoryTab extends StatefulWidget {
   final VoidCallback? onOrderActivated;
@@ -173,21 +170,43 @@ class HistoryTabState extends State<HistoryTab>
   }
 
   Future<void> _downloadFile(String format) async {
-    final token = await _secureStorage.read(key: 'auth_token') ?? '';
-    final dio = Dio();
     try {
-      final response = await dio.post(
-        '${ApiService.baseUrl}/transactions/export/$format',
-        queryParameters: {'filter': _selectedFilter},
-        options: Options(
-          headers: {'Authorization': 'Bearer $token'},
-          responseType: ResponseType.bytes,
-        ),
+      if (kIsWeb) {
+        final signedUrl = await ApiService().getExportSignedUrl(
+          format,
+          filter: _selectedFilter,
+        );
+        if (signedUrl == null || signedUrl.isEmpty) {
+          if (!mounted) return;
+          PopupNotification.show(
+            context,
+            title: 'Gagal Export',
+            message: 'Tidak dapat membuat link export.',
+            type: PopupType.error,
+          );
+          return;
+        }
+        final uri = Uri.parse(signedUrl);
+        if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+          if (!mounted) return;
+          PopupNotification.show(
+            context,
+            title: 'Gagal Export',
+            message: 'Tidak bisa membuka link export.',
+            type: PopupType.error,
+          );
+        }
+        return;
+      }
+
+      final response = await ApiService().downloadExportBytes(
+        format,
+        filter: _selectedFilter,
       );
       final bytes = io.Directory.systemTemp;
       final ext = format == 'pdf' ? 'pdf' : 'xlsx';
       final file = io.File('${bytes.path}/history_transactions.$ext');
-      await file.writeAsBytes(response.data as List<int>);
+      await file.writeAsBytes(response.data ?? []);
       final uri = Uri.file(file.path);
       if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
         if (!mounted) return;

@@ -37,6 +37,11 @@ Route::get('/images/{path}', function ($path) {
     abort(404);
 })->where('path', '.*');
 
+// Export — GET supported via temporary signed URL (or ?token=) for browser downloads; placed above wildcard {id} routes
+Route::get('/transactions/export/excel', [TransactionController::class, 'exportExcel'])->name('api.transactions.export.excel');
+Route::get('/transactions/export/pdf', [TransactionController::class, 'exportPdf'])->name('api.transactions.export.pdf');
+Route::get('/transactions/{id}/receipt', [TransactionController::class, 'exportReceiptPdf'])->name('api.transactions.receipt');
+
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/branches', [BranchController::class, 'index']);
 
@@ -73,7 +78,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/transactions/{id}', [TransactionController::class, 'destroy']);
     Route::get('/transactions/history', [TransactionController::class, 'history']);
 
-    // Export — POST with token in Authorization header (CRITICAL-1 fix)
+    // Export — POST with token in Authorization header + signed URL generator for browser GET
+    Route::post('/transactions/export/signed-url', [TransactionController::class, 'exportSignedUrl']);
     Route::post('/transactions/export/excel', [TransactionController::class, 'exportExcel']);
     Route::post('/transactions/export/pdf', [TransactionController::class, 'exportPdf']);
     Route::post('/transactions/{id}/receipt', [TransactionController::class, 'exportReceiptPdf']);
