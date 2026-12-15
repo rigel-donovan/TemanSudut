@@ -18,7 +18,11 @@ class ProductController extends Controller
     public function index(Request $request)
     {
         $branchId = Branch::currentId($request);
-        $query = Product::with(['category', 'ingredients.rawMaterial'])
+        $query = Product::with([
+            'category:id,name',
+            'ingredients:id,product_id,raw_material_id,quantity_used',
+            'ingredients.rawMaterial:id,name,stock,unit,price_per_small_unit',
+        ])
             ->where('branch_id', $branchId)
             ->where('is_active', true);
         
@@ -36,7 +40,11 @@ class ProductController extends Controller
     public function show(Request $request, string $id)
     {
         $branchId = Branch::currentId($request);
-        $product = Product::with(['category', 'ingredients.rawMaterial'])
+        $product = Product::with([
+            'category:id,name',
+            'ingredients:id,product_id,raw_material_id,quantity_used',
+            'ingredients.rawMaterial:id,name,stock,unit,price_per_small_unit',
+        ])
             ->where('branch_id', $branchId)
             ->find($id);
         

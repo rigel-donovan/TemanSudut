@@ -160,6 +160,8 @@ class _StockManagementViewState extends State<_StockManagementView>
     with AutomaticKeepAliveClientMixin {
   final ApiService _apiService = ApiService();
   List<Product> _products = [];
+  List<Category> _categories = [];
+  List<RawMaterial> _materials = [];
   bool _isLoading = true;
 
   @override
@@ -169,6 +171,21 @@ class _StockManagementViewState extends State<_StockManagementView>
   void initState() {
     super.initState();
     _fetchProducts();
+    _preloadFormOptions();
+  }
+
+  Future<void> _preloadFormOptions() async {
+    try {
+      final results = await Future.wait([
+        _apiService.getCategories(),
+        _apiService.getRawMaterials(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _categories = results[0] as List<Category>;
+        _materials = results[1] as List<RawMaterial>;
+      });
+    } catch (_) {}
   }
 
   Future<void> _fetchProducts({bool forceRefresh = false}) async {
@@ -453,27 +470,22 @@ class _StockManagementViewState extends State<_StockManagementView>
     );
   }
 
-  Future<void> _showProductFormDialog({Product? product}) async {
+  void _showProductFormDialog({Product? product}) {
     final isEdit = product != null;
-    final categories = await _apiService.getCategories();
-    final materials = await _apiService.getRawMaterials();
-    Map<String, dynamic>? detail;
-    if (isEdit) {
-      detail = await _apiService.getProductDetail(product.id);
-    }
-    if (!mounted) return;
+    List<Category> categories = List<Category>.from(_categories);
+    List<RawMaterial> materials = List<RawMaterial>.from(_materials);
+    bool isLoadingOptions = categories.isEmpty || materials.isEmpty;
+    bool optionsFetchStarted = false;
 
-    final nameCtrl = TextEditingController(text: detail?['name']?.toString() ?? product?.name ?? '');
-    final slugCtrl = TextEditingController(text: detail?['slug']?.toString() ?? '');
-    final descCtrl = TextEditingController(text: detail?['description']?.toString() ?? product?.description ?? '');
-    final skuCtrl = TextEditingController(text: detail?['sku']?.toString() ?? '');
+    final nameCtrl = TextEditingController(text: product?.name ?? '');
+    final slugCtrl = TextEditingController(text: product?.slug ?? '');
+    final descCtrl = TextEditingController(text: product?.description ?? '');
+    final skuCtrl = TextEditingController(text: product?.sku ?? '');
     final priceCtrl = TextEditingController(
       text: isEdit ? product.price.toStringAsFixed(product.price == product.price.roundToDouble() ? 0 : 2) : '',
     );
 
-    final int? targetCatId = detail?['category_id'] is int
-        ? detail!['category_id'] as int
-        : product?.categoryId;
+    final int? targetCatId = product?.categoryId;
     Category? selectedCategory = categories.isNotEmpty
         ? categories.firstWhere(
             (c) => c.id == targetCatId,
@@ -483,26 +495,27 @@ class _StockManagementViewState extends State<_StockManagementView>
     bool slugEditedManually = isEdit;
     bool isSubmitting = false;
     bool removeExistingImage = false;
-    String? existingImageUrl = detail?['image_url']?.toString() ?? detail?['image']?.toString() ?? product?.image;
+    final String? existingImageUrl = product?.image;
     Uint8List? imageBytes;
     String? imageBase64;
     final List<Map<String, dynamic>> ingredientRows = [];
 
-    if (detail != null && detail['ingredients'] is List) {
-      for (final ing in (detail['ingredients'] as List)) {
-        if (ing is Map) {
-          final rmId = ing['raw_material_id'];
-          final qty = ing['quantity_used']?.toString() ?? '';
-          final matched = materials.where((m) => m.id == rmId).toList();
-          if (matched.isNotEmpty) {
-            ingredientRows.add({
-              'raw_material': matched.first,
-              'qty_ctrl': TextEditingController(text: qty),
-            });
-          }
+    void populateIngredientsFromProduct() {
+      if (!isEdit || ingredientRows.isNotEmpty || materials.isEmpty) return;
+      for (final ing in product.ingredients) {
+        final rmId = ing['raw_material_id'];
+        final qty = ing['quantity_used']?.toString() ?? ing['quantity']?.toString() ?? '';
+        final matched = materials.where((m) => m.id == rmId).toList();
+        if (matched.isNotEmpty) {
+          ingredientRows.add({
+            'raw_material': matched.first,
+            'qty_ctrl': TextEditingController(text: qty),
+          });
         }
       }
     }
+
+    populateIngredientsFromProduct();
 
     String toSlug(String input) => input
         .toLowerCase()
@@ -510,19 +523,51 @@ class _StockManagementViewState extends State<_StockManagementView>
         .replaceAll(RegExp(r'[^a-z0-9\s-]'), '')
         .replaceAll(RegExp(r'\s+'), '-');
 
-    await showModalBottomSheet(
+    showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => _buildFormBottomSheetShell(
-          ctx: ctx,
-          title: isEdit ? 'Edit Produk: ${product.name}' : 'Buat Produk Baru',
-          body: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+        builder: (ctx, setDialogState) {
+          if (isLoadingOptions && !optionsFetchStarted) {
+            optionsFetchStarted = true;
+            Future.wait([
+              _apiService.getCategories(),
+              _apiService.getRawMaterials(),
+            ]).then((results) {
+              if (!ctx.mounted) return;
+              setDialogState(() {
+                categories = results[0] as List<Category>;
+                materials = results[1] as List<RawMaterial>;
+                _categories = categories;
+                _materials = materials;
+                if (selectedCategory == null && categories.isNotEmpty) {
+                  selectedCategory = categories.firstWhere(
+                    (c) => c.id == targetCatId,
+                    orElse: () => categories.first,
+                  );
+                }
+                populateIngredientsFromProduct();
+                isLoadingOptions = false;
+              });
+            }).catchError((_) {
+              if (!ctx.mounted) return;
+              setDialogState(() => isLoadingOptions = false);
+            });
+          }
+
+          return _buildFormBottomSheetShell(
+            ctx: ctx,
+            title: isEdit ? 'Edit Produk: ${product.name}' : 'Buat Produk Baru',
+            body: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (isLoadingOptions) ...[
+                  const LinearProgressIndicator(minHeight: 2, color: Color(0xFF5D4037)),
+                  const SizedBox(height: 12),
+                ],
                   TextField(
                     controller: nameCtrl,
                     decoration: const InputDecoration(
@@ -653,8 +698,7 @@ class _StockManagementViewState extends State<_StockManagementView>
                       ],
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  const Divider(),
+                  const SizedBox(height: 22),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -810,10 +854,11 @@ class _StockManagementViewState extends State<_StockManagementView>
                             backgroundColor: Colors.green,
                           ),
                         );
-                        await _fetchProducts(forceRefresh: true);
-                        if (mounted) {
-                          await Provider.of<CartProvider>(context, listen: false).refreshProducts();
-                        }
+                        await Future.wait([
+                          _fetchProducts(forceRefresh: true),
+                          if (mounted)
+                            Provider.of<CartProvider>(context, listen: false).refreshProducts(),
+                        ]);
                       } else {
                         setDialogState(() => isSubmitting = false);
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -835,7 +880,8 @@ class _StockManagementViewState extends State<_StockManagementView>
               ),
             ],
           ),
-        ),
+        );
+        },
       ),
     );
   }
@@ -860,10 +906,11 @@ class _StockManagementViewState extends State<_StockManagementView>
           backgroundColor: Colors.green,
         ),
       );
-      await _fetchProducts(forceRefresh: true);
-      if (mounted) {
-        await Provider.of<CartProvider>(context, listen: false).refreshProducts();
-      }
+      await Future.wait([
+        _fetchProducts(forceRefresh: true),
+        if (mounted)
+          Provider.of<CartProvider>(context, listen: false).refreshProducts(),
+      ]);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -1748,8 +1795,7 @@ class _RawMaterialsViewState extends State<_RawMaterialsView>
                       ],
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  const Divider(),
+                  const SizedBox(height: 22),
                   const Text(
                     'Satuan & Konversi',
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
@@ -1812,8 +1858,7 @@ class _RawMaterialsViewState extends State<_RawMaterialsView>
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  const Divider(),
+                  const SizedBox(height: 22),
                   const Text(
                     'Harga & Stok',
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
@@ -1960,10 +2005,11 @@ class _RawMaterialsViewState extends State<_RawMaterialsView>
                             backgroundColor: Colors.green,
                           ),
                         );
-                        await _fetchMaterials();
-                        if (mounted) {
-                          await Provider.of<CartProvider>(context, listen: false).refreshProducts();
-                        }
+                        await Future.wait([
+                          _fetchMaterials(),
+                          if (mounted)
+                            Provider.of<CartProvider>(context, listen: false).refreshProducts(),
+                        ]);
                       } else {
                         setDialogState(() => isSubmitting = false);
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -2057,7 +2103,7 @@ Widget _buildFormBottomSheetShell({
               ),
               // Sticky Header
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                 child: Row(
                   children: [
                     Expanded(
@@ -2074,16 +2120,14 @@ Widget _buildFormBottomSheetShell({
                   ],
                 ),
               ),
-              const Divider(height: 1),
               // Scrollable Body
               Flexible(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
                   child: body,
                 ),
               ),
               // Sticky Footer
-              const Divider(height: 1),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
                 child: footer,

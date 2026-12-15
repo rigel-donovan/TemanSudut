@@ -35,7 +35,7 @@ class Product extends Model
      */
     public function calculateHpp(): float
     {
-        $this->load('ingredients.rawMaterial');
+        $this->loadMissing('ingredients.rawMaterial');
         $hpp = 0;
 
         foreach ($this->ingredients as $ingredient) {
@@ -53,7 +53,7 @@ class Product extends Model
      */
     public function syncStock(): int
     {
-        $this->load('ingredients.rawMaterial');
+        $this->loadMissing('ingredients.rawMaterial');
         $maxServings = null;
 
         if ($this->ingredients->isEmpty()) {

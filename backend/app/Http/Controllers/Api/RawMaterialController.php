@@ -17,7 +17,17 @@ class RawMaterialController extends Controller
     public function index(Request $request)
     {
         $branchId = Branch::currentId($request);
-        return response()->json(RawMaterial::where('branch_id', $branchId)->where('is_active', true)->get());
+        return response()->json(
+            RawMaterial::select([
+                'id', 'branch_id', 'name', 'brand', 'stock', 'unit',
+                'unit_large', 'unit_small', 'conversion_value',
+                'price_per_large_unit', 'price_per_small_unit',
+                'min_stock', 'is_active', 'image',
+            ])
+                ->where('branch_id', $branchId)
+                ->where('is_active', true)
+                ->get()
+        );
     }
 
     public function store(Request $request)
