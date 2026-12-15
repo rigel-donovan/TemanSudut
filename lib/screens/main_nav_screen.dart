@@ -1,5 +1,7 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/app_animations.dart';
 
 import 'home_tab.dart';
@@ -34,9 +36,42 @@ class _MainNavScreenState extends State<MainNavScreen> {
   List<BottomNavigationBarItem> _navItems = [];
   List<FloatingNavItem> _floatingNavItems = [];
 
+  static const double _defaultCartWidth = 350.0;
+  static const double _minCartWidth = 280.0;
+  static const double _maxCartWidthCap = 520.0;
+  static const String _prefCartWidthKey = 'cart_sidebar_width';
+
   bool _isSidebarMinimized = false;
+  double _cartSidebarWidth = _defaultCartWidth;
+  bool _isHoveringResizeHandle = false;
+  bool _isResizingCart = false;
   final TextEditingController _cashController = TextEditingController();
   bool _isOpeningShift = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCartWidth();
+  }
+
+  Future<void> _loadCartWidth() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getDouble(_prefCartWidthKey);
+      if (saved != null && mounted) {
+        setState(() {
+          _cartSidebarWidth = saved.clamp(_minCartWidth, _maxCartWidthCap);
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveCartWidth(double width) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble(_prefCartWidthKey, width);
+    } catch (_) {}
+  }
 
   @override
   void didChangeDependencies() {
@@ -194,7 +229,7 @@ class _MainNavScreenState extends State<MainNavScreen> {
         builder: (context, cart, child) {
           Widget mainContent = LayoutBuilder(
             builder: (context, constraints) {
-              if (constraints.maxWidth > 800) {
+              if (constraints.maxWidth >= 900) {
                 return _buildTabletLayout(context, cart);
               } else {
                 return _buildMobileLayout(context, cart);
@@ -589,59 +624,116 @@ class _MainNavScreenState extends State<MainNavScreen> {
             ),
           ),
 
-          // 3. Cart / Orders Right Sidebar
+          // 3. Resizable Cart / Orders Right Sidebar
           if (!_isSidebarMinimized && cart.isShiftOpen)
-            Container(
-              width: MediaQuery.of(context).size.width * 0.35,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border(left: BorderSide(color: Colors.grey[200]!)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.02),
-                    blurRadius: 10,
-                    offset: const Offset(-5, 0),
-                  ),
-                ],
-              ),
-              child: Column(
-                children: [
-                  // Minimize Header
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 8, 0),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Keranjang (${cart.items.length})',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
+            Builder(
+              builder: (context) {
+                final screenWidth = MediaQuery.of(context).size.width;
+                final maxCartWidth = math
+                    .max(_minCartWidth, math.min(_maxCartWidthCap, screenWidth * 0.45));
+                final effectiveWidth = _cartSidebarWidth.clamp(_minCartWidth, maxCartWidth);
+                final showActiveLine = _isHoveringResizeHandle || _isResizingCart;
+
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Drag-to-resize splitter handle
+                    MouseRegion(
+                      cursor: SystemMouseCursors.resizeColumn,
+                      onEnter: (_) => setState(() => _isHoveringResizeHandle = true),
+                      onExit: (_) => setState(() => _isHoveringResizeHandle = false),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onHorizontalDragStart: (_) {
+                          setState(() => _isResizingCart = true);
+                        },
+                        onHorizontalDragUpdate: (details) {
+                          setState(() {
+                            _cartSidebarWidth = (_cartSidebarWidth - details.delta.dx)
+                                .clamp(_minCartWidth, maxCartWidth);
+                          });
+                        },
+                        onHorizontalDragEnd: (_) {
+                          setState(() => _isResizingCart = false);
+                          _saveCartWidth(_cartSidebarWidth);
+                        },
+                        onDoubleTap: () {
+                          final resetWidth = _defaultCartWidth.clamp(_minCartWidth, maxCartWidth);
+                          setState(() => _cartSidebarWidth = resetWidth);
+                          _saveCartWidth(resetWidth);
+                        },
+                        child: Container(
+                          width: 9,
+                          color: Colors.transparent,
+                          child: Center(
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 120),
+                              width: showActiveLine ? 3 : 1,
+                              color: showActiveLine
+                                  ? const Color(0xFF5D4037).withValues(alpha: 0.7)
+                                  : Colors.grey[200],
+                            ),
                           ),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.close_fullscreen),
-                          tooltip: 'Minimize Cart',
-                          onPressed: () =>
-                              setState(() => _isSidebarMinimized = true),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    child: OrdersTab(
-                      onOrderFinished: () => _onItemTapped(2),
-                      onOrderSaved: () {
-                        int idx = _pages.indexWhere((p) => p is HistoryTab);
-                        if (idx != -1) {
-                          _onItemTapped(idx);
-                          _historyKey.currentState?.showSavedTab();
-                        }
-                      },
+                    Container(
+                      width: effectiveWidth,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.02),
+                            blurRadius: 10,
+                            offset: const Offset(-5, 0),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        children: [
+                          // Minimize Header
+                          Container(
+                            padding: const EdgeInsets.fromLTRB(16, 16, 8, 0),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Keranjang (${cart.items.length})',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.close_fullscreen),
+                                  tooltip: 'Minimize Cart',
+                                  onPressed: () =>
+                                      setState(() => _isSidebarMinimized = true),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: OrdersTab(
+                              onOrderFinished: () => _onItemTapped(2),
+                              onOrderSaved: () {
+                                int idx = _pages.indexWhere((p) => p is HistoryTab);
+                                if (idx != -1) {
+                                  _onItemTapped(idx);
+                                  _historyKey.currentState?.showSavedTab();
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                );
+              },
             ),
         ],
       ),
