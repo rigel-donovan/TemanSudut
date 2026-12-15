@@ -1,8 +1,13 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import '../models/category.dart';
 import '../models/product.dart';
 import '../models/raw_material.dart';
+import '../providers/cart_provider.dart';
 import '../services/api_service.dart';
 import '../services/cache_service.dart';
 import '../widgets/popup_notification.dart';
@@ -233,6 +238,16 @@ class _StockManagementViewState extends State<_StockManagementView>
               icon: Icon(Icons.refresh),
               label: Text('Coba Lagi'),
             ),
+            SizedBox(height: 12),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF5D4037),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => _showProductFormDialog(),
+              icon: Icon(Icons.add),
+              label: Text('Tambah Produk'),
+            ),
           ],
         ),
       );
@@ -264,6 +279,21 @@ class _StockManagementViewState extends State<_StockManagementView>
                 ],
                 if (lowStock > 0)
                   _summaryChip('Rendah', '$lowStock', Colors.orange),
+                const Spacer(),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF5D4037),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: () => _showProductFormDialog(),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text(
+                    'Tambah Produk',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
+                ),
               ],
             ),
           ),
@@ -288,10 +318,13 @@ class _StockManagementViewState extends State<_StockManagementView>
                   ),
                 ],
               ),
-              child: Padding(
-                padding: EdgeInsets.all(12),
-                child: Row(
-                  children: [
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => _showProductFormDialog(product: product),
+                child: Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Row(
+                    children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(10),
                       child: product.image != null
@@ -372,10 +405,22 @@ class _StockManagementViewState extends State<_StockManagementView>
                         ),
                       ),
                     ),
+                    SizedBox(width: 4),
+                    IconButton(
+                      icon: Icon(Icons.edit_outlined, size: 20, color: Color(0xFF5D4037)),
+                      tooltip: 'Edit Produk',
+                      onPressed: () => _showProductFormDialog(product: product),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.delete_outline, size: 20, color: Colors.red[600]),
+                      tooltip: 'Hapus Produk',
+                      onPressed: () => _confirmDeleteProduct(product),
+                    ),
                   ],
                 ),
               ),
-            );
+            ),
+          );
           }),
         ],
       ),
@@ -406,6 +451,433 @@ class _StockManagementViewState extends State<_StockManagementView>
         ],
       ),
     );
+  }
+
+  Future<void> _showProductFormDialog({Product? product}) async {
+    final isEdit = product != null;
+    final categories = await _apiService.getCategories();
+    final materials = await _apiService.getRawMaterials();
+    Map<String, dynamic>? detail;
+    if (isEdit) {
+      detail = await _apiService.getProductDetail(product.id);
+    }
+    if (!mounted) return;
+
+    final nameCtrl = TextEditingController(text: detail?['name']?.toString() ?? product?.name ?? '');
+    final slugCtrl = TextEditingController(text: detail?['slug']?.toString() ?? '');
+    final descCtrl = TextEditingController(text: detail?['description']?.toString() ?? product?.description ?? '');
+    final skuCtrl = TextEditingController(text: detail?['sku']?.toString() ?? '');
+    final priceCtrl = TextEditingController(
+      text: isEdit ? product.price.toStringAsFixed(product.price == product.price.roundToDouble() ? 0 : 2) : '',
+    );
+
+    final int? targetCatId = detail?['category_id'] is int
+        ? detail!['category_id'] as int
+        : product?.categoryId;
+    Category? selectedCategory = categories.isNotEmpty
+        ? categories.firstWhere(
+            (c) => c.id == targetCatId,
+            orElse: () => categories.first,
+          )
+        : null;
+    bool slugEditedManually = isEdit;
+    bool isSubmitting = false;
+    bool removeExistingImage = false;
+    String? existingImageUrl = detail?['image_url']?.toString() ?? detail?['image']?.toString() ?? product?.image;
+    Uint8List? imageBytes;
+    String? imageBase64;
+    final List<Map<String, dynamic>> ingredientRows = [];
+
+    if (detail != null && detail['ingredients'] is List) {
+      for (final ing in (detail['ingredients'] as List)) {
+        if (ing is Map) {
+          final rmId = ing['raw_material_id'];
+          final qty = ing['quantity_used']?.toString() ?? '';
+          final matched = materials.where((m) => m.id == rmId).toList();
+          if (matched.isNotEmpty) {
+            ingredientRows.add({
+              'raw_material': matched.first,
+              'qty_ctrl': TextEditingController(text: qty),
+            });
+          }
+        }
+      }
+    }
+
+    String toSlug(String input) => input
+        .toLowerCase()
+        .trim()
+        .replaceAll(RegExp(r'[^a-z0-9\s-]'), '')
+        .replaceAll(RegExp(r'\s+'), '-');
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(
+            isEdit ? 'Edit Produk: ${product.name}' : 'Buat Produk Baru',
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
+          content: SizedBox(
+            width: 560,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Nama Produk *',
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (val) {
+                      if (!slugEditedManually) {
+                        slugCtrl.text = toSlug(val);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: slugCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Slug (otomatis jika kosong)',
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (_) => slugEditedManually = true,
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<Category>(
+                    initialValue: selectedCategory,
+                    decoration: const InputDecoration(
+                      labelText: 'Kategori *',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: categories
+                        .map((c) => DropdownMenuItem(value: c, child: Text(c.name)))
+                        .toList(),
+                    onChanged: (val) => setDialogState(() => selectedCategory = val),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: descCtrl,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Deskripsi',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: skuCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'SKU',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          controller: priceCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: const InputDecoration(
+                            labelText: 'Harga Jual *',
+                            prefixText: 'Rp ',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final picked = await ImagePicker().pickImage(
+                            source: ImageSource.gallery,
+                            maxWidth: 1280,
+                            imageQuality: 85,
+                          );
+                          if (picked != null) {
+                            final bytes = await picked.readAsBytes();
+                            final ext = picked.name.split('.').last.toLowerCase();
+                            final safeExt = ['jpg', 'jpeg', 'png', 'webp'].contains(ext) ? ext : 'jpg';
+                            setDialogState(() {
+                              imageBytes = bytes;
+                              imageBase64 = 'data:image/$safeExt;base64,${base64Encode(bytes)}';
+                            });
+                          }
+                        },
+                        icon: const Icon(Icons.image_outlined, size: 18),
+                        label: Text(
+                          (imageBytes == null && (removeExistingImage || existingImageUrl == null || existingImageUrl!.isEmpty))
+                              ? 'Pilih Gambar Produk'
+                              : 'Ganti Gambar',
+                        ),
+                      ),
+                      if (imageBytes != null) ...[
+                        const SizedBox(width: 12),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.memory(imageBytes!, width: 48, height: 48, fit: BoxFit.cover),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, color: Colors.red, size: 18),
+                          onPressed: () => setDialogState(() {
+                            imageBytes = null;
+                            imageBase64 = null;
+                          }),
+                        ),
+                      ] else if (!removeExistingImage && existingImageUrl != null && existingImageUrl!.isNotEmpty) ...[
+                        const SizedBox(width: 12),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: CachedNetworkImage(
+                            imageUrl: _apiService.getImageUrl(existingImageUrl),
+                            width: 48,
+                            height: 48,
+                            fit: BoxFit.cover,
+                            errorWidget: (_, _, _) => const Icon(Icons.broken_image_outlined),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline, color: Colors.red, size: 18),
+                          tooltip: 'Hapus Gambar',
+                          onPressed: () => setDialogState(() {
+                            removeExistingImage = true;
+                          }),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  const Divider(),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Resep Bahan Baku',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      ),
+                      TextButton.icon(
+                        onPressed: materials.isEmpty
+                            ? null
+                            : () {
+                                setDialogState(() {
+                                  ingredientRows.add({
+                                    'raw_material': materials.first,
+                                    'qty_ctrl': TextEditingController(),
+                                  });
+                                });
+                              },
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text('+ Tambah Bahan Baku'),
+                      ),
+                    ],
+                  ),
+                  ...ingredientRows.asMap().entries.map((entry) {
+                    final idx = entry.key;
+                    final row = entry.value;
+                    final RawMaterial selectedMat = row['raw_material'] as RawMaterial;
+                    final TextEditingController qtyCtrl = row['qty_ctrl'] as TextEditingController;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: DropdownButtonFormField<RawMaterial>(
+                              initialValue: selectedMat,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Bahan Baku',
+                                border: OutlineInputBorder(),
+                                contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              ),
+                              items: materials
+                                  .map((m) => DropdownMenuItem(
+                                        value: m,
+                                        child: Text(m.name, overflow: TextOverflow.ellipsis),
+                                      ))
+                                  .toList(),
+                              onChanged: (val) {
+                                if (val != null) {
+                                  setDialogState(() => row['raw_material'] = val);
+                                }
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 2,
+                            child: TextField(
+                              controller: qtyCtrl,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              decoration: InputDecoration(
+                                labelText: 'Jumlah (${selectedMat.unit})',
+                                border: const OutlineInputBorder(),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline, color: Colors.red),
+                            onPressed: () => setDialogState(() => ingredientRows.removeAt(idx)),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF5D4037),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      final name = nameCtrl.text.trim();
+                      final price = double.tryParse(priceCtrl.text.replaceAll(',', '.'));
+                      if (name.isEmpty || selectedCategory == null || price == null || price < 0) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Nama, Kategori, dan Harga Jual wajib diisi dengan benar.'),
+                            backgroundColor: Colors.redAccent,
+                          ),
+                        );
+                        return;
+                      }
+
+                      final List<Map<String, dynamic>> ingredientsPayload = [];
+                      for (final row in ingredientRows) {
+                        final RawMaterial mat = row['raw_material'] as RawMaterial;
+                        final qty = double.tryParse((row['qty_ctrl'] as TextEditingController).text.replaceAll(',', '.'));
+                        if (qty != null && qty > 0) {
+                          ingredientsPayload.add({
+                            'raw_material_id': mat.id,
+                            'quantity': qty,
+                          });
+                        }
+                      }
+
+                      setDialogState(() => isSubmitting = true);
+                      final payload = <String, dynamic>{
+                        'name': name,
+                        if (slugCtrl.text.trim().isNotEmpty) 'slug': slugCtrl.text.trim(),
+                        'category_id': selectedCategory!.id,
+                        'description': descCtrl.text.trim(),
+                        'sku': skuCtrl.text.trim(),
+                        'price': price,
+                        if (imageBase64 != null) 'image_base64': imageBase64,
+                        if (removeExistingImage && imageBase64 == null) 'remove_image': true,
+                        'ingredients': ingredientsPayload,
+                      };
+
+                      final res = isEdit
+                          ? await _apiService.updateProductFull(product.id, payload)
+                          : await _apiService.createProduct(payload);
+
+                      if (!mounted) return;
+                      if (res['success'] == true) {
+                        Navigator.pop(ctx);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(isEdit
+                                ? 'Produk "$name" berhasil diperbarui.'
+                                : 'Produk "$name" berhasil dibuat.'),
+                            backgroundColor: Colors.green,
+                          ),
+                        );
+                        await _fetchProducts(forceRefresh: true);
+                        if (mounted) {
+                          await Provider.of<CartProvider>(context, listen: false).refreshProducts();
+                        }
+                      } else {
+                        setDialogState(() => isSubmitting = false);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(res['message']?.toString() ?? 'Gagal menyimpan produk'),
+                            backgroundColor: Colors.redAccent,
+                          ),
+                        );
+                      }
+                    },
+              child: isSubmitting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : Text(isEdit ? 'Simpan Perubahan' : 'Simpan Produk'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteProduct(Product product) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Produk'),
+        content: Text('Apakah Anda yakin ingin menghapus produk "${product.name}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final res = await _apiService.deleteProduct(product.id);
+    if (!mounted) return;
+
+    if (res['success'] == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['message']?.toString() ?? 'Produk "${product.name}" berhasil dihapus.'),
+          backgroundColor: Colors.green,
+        ),
+      );
+      await _fetchProducts(forceRefresh: true);
+      if (mounted) {
+        await Provider.of<CartProvider>(context, listen: false).refreshProducts();
+      }
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['message']?.toString() ?? 'Gagal menghapus produk'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    }
   }
 }
 
@@ -479,6 +951,16 @@ class _RawMaterialsViewState extends State<_RawMaterialsView>
               icon: Icon(Icons.refresh),
               label: Text('Coba Lagi'),
             ),
+            SizedBox(height: 12),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF5D4037),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => _showMaterialFormDialog(),
+              icon: Icon(Icons.add),
+              label: Text('Tambah Bahan Baku'),
+            ),
           ],
         ),
       );
@@ -507,6 +989,21 @@ class _RawMaterialsViewState extends State<_RawMaterialsView>
                 SizedBox(width: 8),
                 if (lowStock > 0)
                   _chip('Stok Rendah', '$lowStock', Colors.orange),
+                const Spacer(),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF5D4037),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: () => _showMaterialFormDialog(),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text(
+                    'Tambah Bahan Baku',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
+                ),
               ],
             ),
           ),
@@ -535,7 +1032,7 @@ class _RawMaterialsViewState extends State<_RawMaterialsView>
               ),
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
-                onTap: () => _showEditDialog(material),
+                onTap: () => _showMaterialFormDialog(material: material),
                 child: Padding(
                   padding: EdgeInsets.all(12),
                   child: Row(
@@ -659,10 +1156,37 @@ class _RawMaterialsViewState extends State<_RawMaterialsView>
                         ),
                       ),
                       SizedBox(width: 4),
-                      Icon(
-                        Icons.chevron_right,
-                        size: 20,
-                        color: Colors.grey[400],
+                      PopupMenuButton<String>(
+                        icon: Icon(Icons.more_vert, size: 20, color: Colors.grey[600]),
+                        onSelected: (value) {
+                          if (value == 'edit') {
+                            _showMaterialFormDialog(material: material);
+                          } else if (value == 'delete') {
+                            _confirmDeleteMaterial(material);
+                          }
+                        },
+                        itemBuilder: (ctx) => [
+                          const PopupMenuItem(
+                            value: 'edit',
+                            child: Row(
+                              children: [
+                                Icon(Icons.edit_outlined, size: 18, color: Color(0xFF5D4037)),
+                                SizedBox(width: 8),
+                                Text('Edit Bahan Baku'),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuItem(
+                            value: 'delete',
+                            child: Row(
+                              children: [
+                                Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                                SizedBox(width: 8),
+                                Text('Hapus Bahan Baku', style: TextStyle(color: Colors.red)),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -1064,5 +1588,448 @@ class _RawMaterialsViewState extends State<_RawMaterialsView>
         ),
       ),
     );
+  }
+
+  Future<void> _showMaterialFormDialog({RawMaterial? material}) async {
+    final isEdit = material != null;
+    final nameCtrl = TextEditingController(text: material?.name ?? '');
+    final brandCtrl = TextEditingController(text: material?.brand ?? '');
+    final unitLargeCtrl = TextEditingController(text: material?.unitLarge ?? '');
+    final unitSmallCtrl = TextEditingController(text: material?.unitSmall ?? '');
+    final conversionCtrl = TextEditingController(
+      text: isEdit
+          ? material.conversionValue.toStringAsFixed(
+              material.conversionValue == material.conversionValue.roundToDouble() ? 0 : 2,
+            )
+          : '1000',
+    );
+    final unitStockCtrl = TextEditingController(text: material?.unit ?? '');
+    final priceLargeCtrl = TextEditingController(
+      text: isEdit && material.pricePerLargeUnit > 0
+          ? material.pricePerLargeUnit.toStringAsFixed(
+              material.pricePerLargeUnit == material.pricePerLargeUnit.roundToDouble() ? 0 : 2,
+            )
+          : '',
+    );
+    final priceSmallCtrl = TextEditingController(
+      text: isEdit && material.pricePerSmallUnit > 0
+          ? material.pricePerSmallUnit.toStringAsFixed(4).replaceFirst(RegExp(r'\.?0+$'), '')
+          : '',
+    );
+    final stockCtrl = TextEditingController(
+      text: isEdit
+          ? material.stock.toStringAsFixed(material.stock == material.stock.roundToDouble() ? 0 : 2)
+          : '0',
+    );
+    final minStockCtrl = TextEditingController(
+      text: isEdit
+          ? material.minStock.toStringAsFixed(material.minStock == material.minStock.roundToDouble() ? 0 : 2)
+          : '0',
+    );
+
+    bool isActive = material?.isActive ?? true;
+    bool smallPriceEditedManually = isEdit && (material.pricePerSmallUnit > 0);
+    bool isSubmitting = false;
+    bool removeExistingImage = false;
+    String? existingImageUrl = material?.image;
+    Uint8List? imageBytes;
+    String? imageBase64;
+
+    void recalcSmallPrice() {
+      if (smallPriceEditedManually) return;
+      final largePrice = double.tryParse(priceLargeCtrl.text.replaceAll(',', '.')) ?? 0;
+      final conv = double.tryParse(conversionCtrl.text.replaceAll(',', '.')) ?? 1;
+      if (conv > 0 && largePrice > 0) {
+        final calc = largePrice / conv;
+        priceSmallCtrl.text = calc.toStringAsFixed(4).replaceFirst(RegExp(r'\.?0+$'), '');
+      }
+    }
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(
+            isEdit ? 'Edit Bahan Baku: ${material.name}' : 'Buat Bahan Baku Baru',
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
+          content: SizedBox(
+            width: 580,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Informasi Bahan Baku',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: nameCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Nama Bahan *',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          controller: brandCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Merek',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Aktif', style: TextStyle(fontSize: 14)),
+                    value: isActive,
+                    onChanged: (val) => setDialogState(() => isActive = val),
+                  ),
+                  Row(
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final picked = await ImagePicker().pickImage(
+                            source: ImageSource.gallery,
+                            maxWidth: 1280,
+                            imageQuality: 85,
+                          );
+                          if (picked != null) {
+                            final bytes = await picked.readAsBytes();
+                            final ext = picked.name.split('.').last.toLowerCase();
+                            final safeExt = ['jpg', 'jpeg', 'png', 'webp'].contains(ext) ? ext : 'jpg';
+                            setDialogState(() {
+                              imageBytes = bytes;
+                              imageBase64 = 'data:image/$safeExt;base64,${base64Encode(bytes)}';
+                            });
+                          }
+                        },
+                        icon: const Icon(Icons.image_outlined, size: 18),
+                        label: Text(
+                          (imageBytes == null && (removeExistingImage || existingImageUrl == null || existingImageUrl!.isEmpty))
+                              ? 'Pilih Gambar Bahan'
+                              : 'Ganti Gambar',
+                        ),
+                      ),
+                      if (imageBytes != null) ...[
+                        const SizedBox(width: 12),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.memory(imageBytes!, width: 48, height: 48, fit: BoxFit.cover),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, color: Colors.red, size: 18),
+                          onPressed: () => setDialogState(() {
+                            imageBytes = null;
+                            imageBase64 = null;
+                          }),
+                        ),
+                      ] else if (!removeExistingImage && existingImageUrl != null && existingImageUrl!.isNotEmpty) ...[
+                        const SizedBox(width: 12),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: CachedNetworkImage(
+                            imageUrl: _apiService.getImageUrl(existingImageUrl),
+                            width: 48,
+                            height: 48,
+                            fit: BoxFit.cover,
+                            errorWidget: (_, _, _) => const Icon(Icons.broken_image_outlined),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline, color: Colors.red, size: 18),
+                          tooltip: 'Hapus Gambar',
+                          onPressed: () => setDialogState(() {
+                            removeExistingImage = true;
+                          }),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  const Divider(),
+                  const Text(
+                    'Satuan & Konversi',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: unitLargeCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Satuan Besar *',
+                            hintText: 'kg, liter, item',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          controller: unitSmallCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Satuan Kecil *',
+                            hintText: 'gr, ml, pcs',
+                            border: OutlineInputBorder(),
+                          ),
+                          onChanged: (val) {
+                            if (unitStockCtrl.text.isEmpty || unitStockCtrl.text == val.substring(0, val.length > 0 ? val.length - 1 : 0)) {
+                              unitStockCtrl.text = val;
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: conversionCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: const InputDecoration(
+                            labelText: 'Konversi (1 besar = ? kecil) *',
+                            border: OutlineInputBorder(),
+                          ),
+                          onChanged: (_) => recalcSmallPrice(),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          controller: unitStockCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Satuan Stok *',
+                            hintText: 'gr, ml',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  const Divider(),
+                  const Text(
+                    'Harga & Stok',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: priceLargeCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: const InputDecoration(
+                            labelText: 'Harga per Satuan Besar *',
+                            prefixText: 'Rp ',
+                            border: OutlineInputBorder(),
+                          ),
+                          onChanged: (_) => recalcSmallPrice(),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          controller: priceSmallCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: const InputDecoration(
+                            labelText: 'Harga per Satuan Kecil (auto)',
+                            prefixText: 'Rp ',
+                            border: OutlineInputBorder(),
+                          ),
+                          onChanged: (_) => smallPriceEditedManually = true,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: stockCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                          decoration: const InputDecoration(
+                            labelText: 'Stok Saat Ini *',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          controller: minStockCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: const InputDecoration(
+                            labelText: 'Minimal Stok *',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF5D4037),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      final name = nameCtrl.text.trim();
+                      final unitLarge = unitLargeCtrl.text.trim();
+                      final unitSmall = unitSmallCtrl.text.trim();
+                      final unitStock = unitStockCtrl.text.trim();
+                      final conv = double.tryParse(conversionCtrl.text.replaceAll(',', '.'));
+                      final priceLarge = double.tryParse(priceLargeCtrl.text.replaceAll(',', '.'));
+                      final priceSmall = double.tryParse(priceSmallCtrl.text.replaceAll(',', '.'));
+                      final stock = double.tryParse(stockCtrl.text.replaceAll(',', '.')) ?? 0;
+                      final minStock = double.tryParse(minStockCtrl.text.replaceAll(',', '.')) ?? 0;
+
+                      if (name.isEmpty ||
+                          unitLarge.isEmpty ||
+                          unitSmall.isEmpty ||
+                          unitStock.isEmpty ||
+                          conv == null ||
+                          conv <= 0 ||
+                          priceLarge == null ||
+                          priceLarge < 0) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Harap lengkapi semua field wajib (*).'),
+                            backgroundColor: Colors.redAccent,
+                          ),
+                        );
+                        return;
+                      }
+
+                      setDialogState(() => isSubmitting = true);
+                      final payload = <String, dynamic>{
+                        'name': name,
+                        'brand': brandCtrl.text.trim(),
+                        'is_active': isActive,
+                        if (imageBase64 != null) 'image_base64': imageBase64,
+                        if (removeExistingImage && imageBase64 == null) 'remove_image': true,
+                        'unit_large': unitLarge,
+                        'unit_small': unitSmall,
+                        'conversion_value': conv,
+                        'unit': unitStock,
+                        'price_per_large_unit': priceLarge,
+                        if (priceSmall != null) 'price_per_small_unit': priceSmall,
+                        'stock': stock,
+                        'min_stock': minStock,
+                      };
+
+                      final res = isEdit
+                          ? await _apiService.updateRawMaterialFull(material.id, payload)
+                          : await _apiService.createRawMaterial(payload);
+
+                      if (!mounted) return;
+                      if (res['success'] == true) {
+                        Navigator.pop(ctx);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(isEdit
+                                ? 'Bahan baku "$name" berhasil diperbarui.'
+                                : 'Bahan baku "$name" berhasil dibuat.'),
+                            backgroundColor: Colors.green,
+                          ),
+                        );
+                        await _fetchMaterials();
+                        if (mounted) {
+                          await Provider.of<CartProvider>(context, listen: false).refreshProducts();
+                        }
+                      } else {
+                        setDialogState(() => isSubmitting = false);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(res['message']?.toString() ?? 'Gagal menyimpan bahan baku'),
+                            backgroundColor: Colors.redAccent,
+                          ),
+                        );
+                      }
+                    },
+              child: isSubmitting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : Text(isEdit ? 'Simpan Perubahan' : 'Simpan Bahan Baku'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteMaterial(RawMaterial material) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Bahan Baku'),
+        content: Text('Apakah Anda yakin ingin menghapus bahan baku "${material.name}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final res = await _apiService.deleteRawMaterial(material.id);
+    if (!mounted) return;
+
+    if (res['success'] == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['message']?.toString() ?? 'Bahan baku "${material.name}" berhasil dihapus.'),
+          backgroundColor: Colors.green,
+        ),
+      );
+      await _fetchMaterials();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['message']?.toString() ?? 'Gagal menghapus bahan baku'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    }
   }
 }

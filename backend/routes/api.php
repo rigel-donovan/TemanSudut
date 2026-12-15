@@ -50,7 +50,6 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Products
     Route::get('/products', [ProductController::class, 'index']);
-    Route::get('/products/{id}', [ProductController::class, 'show']);
 
     // Tables
     Route::get('/tables', [TableController::class, 'index']);
@@ -84,8 +83,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/transactions/export/pdf', [TransactionController::class, 'exportPdf']);
     Route::post('/transactions/{id}/receipt', [TransactionController::class, 'exportReceiptPdf']);
 
-    // Products (update = owner only, enforced in controller)
+    // Products (create/update/delete = manage_stock permission, enforced in controller)
+    Route::get('/products/{id}', [ProductController::class, 'show']);
+    Route::post('/products', [ProductController::class, 'store']);
     Route::put('/products/{id}', [ProductController::class, 'update']);
+    Route::post('/products/{id}', [ProductController::class, 'update']);
+    Route::delete('/products/{id}', [ProductController::class, 'destroy']);
 
     // User Management (owner only, enforced in controller)
     Route::get('/users', [\App\Http\Controllers\Api\UserController::class, 'index']);
@@ -95,7 +98,10 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Raw Materials
     Route::get('/raw-materials', [RawMaterialController::class, 'index']);
+    Route::post('/raw-materials', [RawMaterialController::class, 'store']);
     Route::put('/raw-materials/{id}', [RawMaterialController::class, 'update']);
+    Route::post('/raw-materials/{id}', [RawMaterialController::class, 'update']);
+    Route::delete('/raw-materials/{id}', [RawMaterialController::class, 'destroy']);
     Route::post('/raw-materials/{id}/restock', [RawMaterialController::class, 'restock']);
 
     // Finance Entries

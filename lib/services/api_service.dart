@@ -635,6 +635,74 @@ class ApiService {
     }
   }
 
+  Future<Map<String, dynamic>?> getProductDetail(int id) async {
+    try {
+      final response = await _dio.get('/products/$id');
+      if (response.statusCode == 200 && response.data is Map) {
+        return Map<String, dynamic>.from(response.data);
+      }
+      return null;
+    } catch (e) {
+      developer.log('Failed to load product detail: $e');
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>> createProduct(Map<String, dynamic> data) async {
+    return _submitMutation(() => _dio.post('/products', data: data), 'Gagal membuat produk');
+  }
+
+  Future<Map<String, dynamic>> updateProductFull(int id, Map<String, dynamic> data) async {
+    return _submitMutation(() => _dio.put('/products/$id', data: data), 'Gagal memperbarui produk');
+  }
+
+  Future<Map<String, dynamic>> deleteProduct(int id) async {
+    return _submitMutation(() => _dio.delete('/products/$id'), 'Gagal menghapus produk');
+  }
+
+  Future<Map<String, dynamic>> createRawMaterial(Map<String, dynamic> data) async {
+    return _submitMutation(() => _dio.post('/raw-materials', data: data), 'Gagal membuat bahan baku');
+  }
+
+  Future<Map<String, dynamic>> updateRawMaterialFull(int id, Map<String, dynamic> data) async {
+    return _submitMutation(() => _dio.put('/raw-materials/$id', data: data), 'Gagal memperbarui bahan baku');
+  }
+
+  Future<Map<String, dynamic>> deleteRawMaterial(int id) async {
+    return _submitMutation(() => _dio.delete('/raw-materials/$id'), 'Gagal menghapus bahan baku');
+  }
+
+  Future<Map<String, dynamic>> _submitMutation(
+    Future<Response<dynamic>> Function() request,
+    String defaultError,
+  ) async {
+    try {
+      final response = await request();
+      final msg = response.data is Map ? response.data['message']?.toString() : null;
+      return {
+        'success': response.statusCode == 200 || response.statusCode == 201,
+        'data': response.data,
+        'message': msg,
+      };
+    } catch (e) {
+      String message = defaultError;
+      if (e is DioException) {
+        final respData = e.response?.data;
+        if (respData is Map) {
+          if (respData['message'] != null) {
+            message = respData['message'].toString();
+          } else if (respData['errors'] is Map) {
+            message = (respData['errors'] as Map)
+                .values
+                .expand((v) => v is List ? v : [v])
+                .join('\n');
+          }
+        }
+      }
+      return {'success': false, 'message': message};
+    }
+  }
+
   // ---- Raw Materials ----
 
   Future<List<RawMaterial>> getRawMaterials() async {
