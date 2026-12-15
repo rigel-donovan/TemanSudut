@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../providers/cart_provider.dart';
 import '../widgets/popup_notification.dart';
 import '../utils/app_format.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/slide_to_finish.dart';
 import '../services/api_service.dart';
 import '../services/notification_service.dart';
@@ -1814,41 +1815,55 @@ class OrdersTab extends StatelessWidget {
     showDialog(
       context: context,
       builder: (context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: Text('Edit Note'),
-          content: TextField(
-            controller: noteCtrl,
-            decoration: InputDecoration(
-              hintText: 'e.g. Less sugar, extra ice',
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            maxLines: 2,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text('Cancel', style: TextStyle(color: Colors.grey)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF5D4037),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
+        return AppModal.wrapDialog(
+          maxWidth: 420,
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Edit Catatan',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
                 ),
-              ),
-              onPressed: () {
-                cart.updateItemNote(item, noteCtrl.text);
-                Navigator.pop(context);
-              },
-              child: Text('Save'),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: noteCtrl,
+                  decoration: InputDecoration(
+                    hintText: 'Contoh: Less sugar, extra ice',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  maxLines: 2,
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: AppModal.secondaryButtonStyle(),
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Batal'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton(
+                        style: AppModal.primaryButtonStyle(),
+                        onPressed: () {
+                          cart.updateItemNote(item, noteCtrl.text);
+                          Navigator.pop(context);
+                        },
+                        child: const Text('Simpan'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
+          ),
         );
       },
     );
@@ -1878,29 +1893,30 @@ class OrdersTab extends StatelessWidget {
         bool splitCharge = false;
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
-            return AlertDialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-              title: Row(
-                children: [
-                  Icon(
-                    Icons.add_circle_outline,
-                    color: Colors.orange[700],
-                    size: 22,
-                  ),
-                  SizedBox(width: 8),
-                  Text(
-                    'Ekstra Biaya',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
-                  ),
-                ],
-              ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+            return AppModal.wrapDialog(
+              maxWidth: 460,
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.add_circle_outline,
+                            color: Colors.orange[700],
+                            size: 22,
+                          ),
+                          const SizedBox(width: 8),
+                          const Text(
+                            'Ekstra Biaya',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
                     Text(
                       'Pilih cepat:',
                       style: TextStyle(
@@ -2023,9 +2039,7 @@ class OrdersTab extends StatelessWidget {
                       onChanged: (_) => setDialogState(() {}),
                     ),
                     if (item.quantity > 1) ...[
-                      SizedBox(height: 20),
-                      Divider(height: 1),
-                      SizedBox(height: 16),
+                      const SizedBox(height: 20),
                       Text(
                         'Terapkan Ekstra Biaya ke:',
                         style: TextStyle(
@@ -2068,50 +2082,47 @@ class OrdersTab extends StatelessWidget {
                         ],
                       ),
                     ],
+                    const SizedBox(height: 24),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            style: AppModal.secondaryButtonStyle(),
+                            onPressed: () => Navigator.pop(dialogCtx),
+                            child: const Text('Batal'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: ElevatedButton(
+                            style: AppModal.primaryButtonStyle(backgroundColor: Colors.orange[700]),
+                            onPressed: () {
+                              double charge =
+                                  double.tryParse(
+                                    amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''),
+                                  ) ??
+                                  0;
+                              final label = labelCtrl.text.isNotEmpty
+                                  ? labelCtrl.text
+                                  : null;
+                              if (splitCharge && item.quantity > 1) {
+                                cart.splitExtraCharge(item, charge, label);
+                              } else {
+                                cart.updateExtraCharge(item, charge, label: label);
+                              }
+                              Navigator.pop(dialogCtx);
+                            },
+                            child: const Text('Simpan'),
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogCtx),
-                  child: Text(
-                    'Batal',
-                    style: TextStyle(color: Colors.grey[600]),
-                  ),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.orange[700],
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                  ),
-                  onPressed: () {
-                    double charge =
-                        double.tryParse(
-                          amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''),
-                        ) ??
-                        0;
-                    final label = labelCtrl.text.isNotEmpty
-                        ? labelCtrl.text
-                        : null;
-                    if (splitCharge && item.quantity > 1) {
-                      cart.splitExtraCharge(item, charge, label);
-                    } else {
-                      cart.updateExtraCharge(item, charge, label: label);
-                    }
-                    Navigator.pop(dialogCtx);
-                  },
-                  child: Text(
-                    'Simpan',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ],
-            );
-          },
+            ),
+          );
+        },
         );
       },
     );

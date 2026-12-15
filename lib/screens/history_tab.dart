@@ -6,6 +6,8 @@ import '../services/api_service.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/popup_notification.dart';
+import '../widgets/line_popup.dart';
+import '../widgets/app_modal.dart';
 import '../utils/app_format.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../services/printer_service.dart';
@@ -106,35 +108,13 @@ class HistoryTabState extends State<HistoryTab>
   }
 
   Future<void> _deleteSaved(int id) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'Hapus Pesanan',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        content: const Text(
-          'Apakah Anda yakin ingin menghapus pesanan tersimpan ini?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal', style: TextStyle(color: Colors.grey)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hapus'),
-          ),
-        ],
-      ),
+    final confirm = await LinePopup.showConfirmChoice(
+      context,
+      title: 'Hapus Pesanan',
+      description: 'Apakah Anda yakin ingin menghapus pesanan tersimpan ini?',
+      dismissText: 'Batal',
+      affirmText: 'Hapus',
+      affirmColor: AppModal.destructiveColor,
     );
 
     if (confirm != true) return;
@@ -238,28 +218,53 @@ class HistoryTabState extends State<HistoryTab>
   void _showDownloadOptions(BuildContext context) {
     showModalBottomSheet(
       context: context,
+      backgroundColor: Colors.transparent,
       builder: (context) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: Icon(Icons.picture_as_pdf, color: Colors.red),
-                title: Text('Export to PDF'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _downloadFile('pdf');
-                },
+        return Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Container(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
               ),
-              ListTile(
-                leading: Icon(Icons.table_chart, color: Colors.green),
-                title: Text('Export to Excel'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _downloadFile('excel');
-                },
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              child: SafeArea(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 16),
+                      decoration: BoxDecoration(
+                        color: Colors.grey[300],
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    ListTile(
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      leading: const Icon(Icons.picture_as_pdf, color: Colors.red),
+                      title: const Text('Export to PDF', style: TextStyle(fontWeight: FontWeight.w600)),
+                      onTap: () {
+                        Navigator.pop(context);
+                        _downloadFile('pdf');
+                      },
+                    ),
+                    ListTile(
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      leading: const Icon(Icons.table_chart, color: Colors.green),
+                      title: const Text('Export to Excel', style: TextStyle(fontWeight: FontWeight.w600)),
+                      onTap: () {
+                        Navigator.pop(context);
+                        _downloadFile('excel');
+                      },
+                    ),
+                  ],
+                ),
               ),
-            ],
+            ),
           ),
         );
       },
@@ -1678,12 +1683,16 @@ class HistoryTabState extends State<HistoryTab>
             transaction['completion_photo'],
           );
 
-          return Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-            ),
-            child: Column(
+          return Align(
+            alignment: Alignment.bottomCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: Container(
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                ),
+                child: Column(
               children: [
                 // Handle bar
                 Container(
@@ -2225,6 +2234,8 @@ class HistoryTabState extends State<HistoryTab>
                   ),
                 ),
               ],
+            ),
+              ),
             ),
           );
         },

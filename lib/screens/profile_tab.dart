@@ -37,13 +37,19 @@ class ProfileTab extends StatelessWidget {
     ),
   );
 
-  static Widget _sheetWrap({required Widget child}) => Container(
-    decoration: const BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+  static Widget _sheetWrap({required Widget child}) => Align(
+    alignment: Alignment.bottomCenter,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 580),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [_handle(), child]),
+      ),
     ),
-    padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
-    child: Column(mainAxisSize: MainAxisSize.min, children: [_handle(), child]),
   );
 
   // ── Edit Profile ────────────────────────────────────────────────────────────

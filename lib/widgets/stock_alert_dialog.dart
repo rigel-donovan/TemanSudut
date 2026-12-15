@@ -1,5 +1,6 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import 'app_modal.dart';
 
 class StockAlertDialog extends StatefulWidget {
   final String title;
@@ -63,107 +64,95 @@ class _StockAlertDialogState extends State<StockAlertDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      title: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.amber[100],
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.inventory_2_outlined,
-              color: Colors.amber[900],
-              size: 24,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              widget.title,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 20,
-                letterSpacing: -0.5,
-              ),
-            ),
-          ),
-        ],
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            widget.message,
-            style: TextStyle(color: Colors.grey[700], height: 1.5),
-          ),
-          const SizedBox(height: 24),
-          _isLoading
-              ? const Center(
-                  child: CircularProgressIndicator(
-                    color: Colors.black,
-                    strokeWidth: 3,
-                  ),
-                )
-              : Container(
-                  padding: const EdgeInsets.all(16),
+    return AppModal.wrapDialog(
+      maxWidth: 420,
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: Colors.grey[50],
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.grey[200]!),
+                    color: Colors.amber[100],
+                    shape: BoxShape.circle,
                   ),
-                  child: Column(
-                    children: [
-                      _buildStockRow(
-                        Icons.fastfood_outlined,
-                        'Produk Menipis',
-                        _lowStockProducts,
-                        _lowStockProducts > 0
-                            ? Colors.red[700]!
-                            : Colors.green[700]!,
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 12.0),
-                        child: Divider(height: 1),
-                      ),
-                      _buildStockRow(
-                        Icons.kitchen_outlined,
-                        'Bahan Baku Menipis',
-                        _lowStockMaterials,
-                        _lowStockMaterials > 0
-                            ? Colors.orange[700]!
-                            : Colors.green[700]!,
-                      ),
-                    ],
+                  child: Icon(
+                    Icons.inventory_2_outlined,
+                    color: Colors.amber[900],
+                    size: 24,
                   ),
                 ),
-        ],
-      ),
-      actions: [
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF5D4037),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    widget.title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              widget.message,
+              style: TextStyle(color: Colors.grey[700], height: 1.5, fontSize: 14),
+            ),
+            const SizedBox(height: 20),
+            _isLoading
+                ? const Center(
+                    child: CircularProgressIndicator(
+                      color: AppModal.primaryColor,
+                      strokeWidth: 3,
+                    ),
+                  )
+                : Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.grey[50],
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.grey[200]!),
+                    ),
+                    child: Column(
+                      children: [
+                        _buildStockRow(
+                          Icons.fastfood_outlined,
+                          'Produk Menipis',
+                          _lowStockProducts,
+                          _lowStockProducts > 0
+                              ? Colors.red[700]!
+                              : Colors.green[700]!,
+                        ),
+                        const SizedBox(height: 12),
+                        _buildStockRow(
+                          Icons.kitchen_outlined,
+                          'Bahan Baku Menipis',
+                          _lowStockMaterials,
+                          _lowStockMaterials > 0
+                              ? Colors.orange[700]!
+                              : Colors.green[700]!,
+                        ),
+                      ],
+                    ),
+                  ),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                style: AppModal.primaryButtonStyle(),
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Tutup'),
               ),
-              elevation: 0,
             ),
-            onPressed: () => Navigator.pop(context),
-            child: const Text(
-              'Tutup',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            ),
-          ),
+          ],
         ),
-      ],
-      actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+      ),
     );
   }
 

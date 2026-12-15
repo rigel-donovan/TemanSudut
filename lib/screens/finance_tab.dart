@@ -189,15 +189,19 @@ class FinanceTabState extends State<FinanceTab>
               padding: EdgeInsets.only(
                 bottom: MediaQuery.of(ctx2).viewInsets.bottom,
               ),
-              child: Container(
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-                ),
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // Handle
@@ -522,7 +526,9 @@ class FinanceTabState extends State<FinanceTab>
                   ),
                 ),
               ),
-            );
+            ),
+          ),
+        );
           },
         );
       },
@@ -698,21 +704,25 @@ class FinanceTabState extends State<FinanceTab>
               padding: EdgeInsets.only(
                 bottom: MediaQuery.of(ctx2).viewInsets.bottom,
               ),
-              child: Container(
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-                ),
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Center(
-                        child: Container(
-                          margin: const EdgeInsets.only(top: 12, bottom: 20),
-                          width: 40,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Center(
+                            child: Container(
+                              margin: const EdgeInsets.only(top: 12, bottom: 20),
+                              width: 40,
                           height: 4,
                           decoration: BoxDecoration(
                             color: Colors.grey[300],
@@ -905,7 +915,9 @@ class FinanceTabState extends State<FinanceTab>
                   ),
                 ),
               ),
-            );
+            ),
+          ),
+        );
           },
         );
       },

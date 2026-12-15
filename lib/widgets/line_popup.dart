@@ -209,82 +209,145 @@ class LinePopup extends StatelessWidget {
       backgroundColor: Colors.white,
       elevation: 0,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 40),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(28, 28, 28, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Optional icon
-            if (icon != null) ...[icon!, const SizedBox(height: 20)],
-            // Title
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
-                height: 1.3,
-              ),
-            ),
-            // Description
-            if (description != null) ...[
-              const SizedBox(height: 10),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Optional icon
+              if (icon != null) ...[icon!, const SizedBox(height: 16)],
+              // Title
               Text(
-                description!,
+                title,
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 14,
-                  color: Colors.grey[500],
-                  height: 1.5,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black,
+                  height: 1.3,
                 ),
               ),
-            ],
-            // Custom Content
-            if (content != null) ...[const SizedBox(height: 16), content!],
-            const SizedBox(height: 24),
-            // Button-style actions (filled/outlined) — stacked
-            if (hasButtons || hasMixed) ...[
-              ...buttonActions.map(
-                (action) => Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: _buildButtonAction(action),
+              // Description
+              if (description != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  description!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Colors.grey[600],
+                    height: 1.5,
+                  ),
                 ),
-              ),
-            ],
-            // Text-style actions — inline row or single centered
-            if (hasMixed) ...[
-              // Cancel/dismiss text below buttons
-              ...inlineActions.map(
-                (action) => Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: _buildTextAction(action),
-                ),
-              ),
-            ] else if (hasInline) ...[
-              if (inlineActions.length == 1)
-                _buildTextAction(inlineActions.first)
-              else
+              ],
+              // Custom Content
+              if (content != null) ...[const SizedBox(height: 16), content!],
+              const SizedBox(height: 24),
+              // Standardized button layout
+              if (hasMixed && buttonActions.length == 1 && inlineActions.length == 1) ...[
                 Row(
-                  children: inlineActions
-                      .map(
-                        (action) => Expanded(child: _buildTextAction(action)),
-                      )
-                      .toList(),
+                  children: [
+                    Expanded(
+                      child: _buildOutlinedButton(
+                        inlineActions.first.label,
+                        inlineActions.first.onTap,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _buildButtonAction(buttonActions.first, marginBottom: 0),
+                    ),
+                  ],
                 ),
+              ] else if (hasButtons || hasMixed) ...[
+                ...buttonActions.map(
+                  (action) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _buildButtonAction(action),
+                  ),
+                ),
+                ...inlineActions.map(
+                  (action) => Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: _buildOutlinedButton(action.label, action.onTap),
+                    ),
+                  ),
+                ),
+              ] else if (hasInline) ...[
+                if (inlineActions.length == 1)
+                  SizedBox(
+                    width: double.infinity,
+                    child: _buildButtonAction(
+                      LinePopupAction(
+                        label: inlineActions.first.label,
+                        style: LinePopupActionStyle.filled,
+                        color: inlineActions.first.color,
+                        onTap: inlineActions.first.onTap,
+                      ),
+                      marginBottom: 0,
+                    ),
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildOutlinedButton(
+                          inlineActions[0].label,
+                          inlineActions[0].onTap,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _buildButtonAction(
+                          LinePopupAction(
+                            label: inlineActions[1].label,
+                            style: LinePopupActionStyle.filled,
+                            color: inlineActions[1].color,
+                            onTap: inlineActions[1].onTap,
+                          ),
+                          marginBottom: 0,
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildButtonAction(LinePopupAction action) {
+  Widget _buildOutlinedButton(String label, VoidCallback? onTap) {
+    return SizedBox(
+      height: 46,
+      child: OutlinedButton(
+        onPressed: onTap,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: const Color(0xFF5D4037),
+          side: BorderSide(color: Colors.grey[300]!),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildButtonAction(LinePopupAction action, {double marginBottom = 0}) {
     if (action.style == LinePopupActionStyle.filled) {
       return SizedBox(
         width: double.infinity,
-        height: 48,
+        height: 46,
         child: ElevatedButton(
           onPressed: action.onTap,
           style: ElevatedButton.styleFrom(
@@ -297,55 +360,15 @@ class LinePopup extends StatelessWidget {
           ),
           child: Text(
             action.label,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
           ),
         ),
       );
     } else {
-      // Outlined
-      return SizedBox(
-        width: double.infinity,
-        height: 48,
-        child: OutlinedButton(
-          onPressed: action.onTap,
-          style: OutlinedButton.styleFrom(
-            foregroundColor: Colors.black87,
-            side: BorderSide(color: Colors.grey[300]!),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-          child: Text(
-            action.label,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
-          ),
-        ),
-      );
+      return _buildOutlinedButton(action.label, action.onTap);
     }
   }
 
-  Widget _buildTextAction(LinePopupAction action) {
-    return TextButton(
-      onPressed: action.onTap,
-      style: TextButton.styleFrom(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-      ),
-      child: Text(
-        action.label,
-        style: TextStyle(
-          fontSize: 15,
-          fontWeight: action.style == LinePopupActionStyle.textBold
-              ? FontWeight.bold
-              : FontWeight.normal,
-          color:
-              action.color ??
-              (action.style == LinePopupActionStyle.textBold
-                  ? Colors.black
-                  : Colors.grey[600]),
-        ),
-      ),
-    );
-  }
 }
 
 enum LinePopupActionStyle {

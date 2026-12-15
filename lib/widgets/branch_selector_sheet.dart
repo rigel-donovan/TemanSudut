@@ -18,6 +18,7 @@ class BranchSelectorSheet extends StatelessWidget {
       isDismissible: isDismissible,
       enableDrag: isDismissible,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (_) => BranchSelectorSheet(isDismissible: isDismissible),
     );
@@ -32,16 +33,20 @@ class BranchSelectorSheet extends StatelessWidget {
 
         return PopScope(
           canPop: isDismissible,
-          child: Container(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(context).size.height * 0.75,
-            ),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-            ),
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
-            child: Column(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 560,
+                maxHeight: MediaQuery.of(context).size.height * 0.78,
+              ),
+              child: Container(
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                ),
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
+                child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -294,7 +299,9 @@ class BranchSelectorSheet extends StatelessWidget {
               ],
             ),
           ),
-        );
+        ),
+      ),
+    );
       },
     );
   }
