@@ -4,14 +4,20 @@
     <title>Struk Pembelian</title>
     <style>
         @page {
-            margin: 4mm;
+            margin: 0;
         }
         * { box-sizing: border-box; }
-        html, body {
+        html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+        }
+        body {
             width: 100%;
             max-width: 100%;
             margin: 0;
-            padding: 0;
+            padding: 14px 16px;
+            box-sizing: border-box;
             font-family: 'Helvetica', 'Arial', sans-serif;
             font-size: 10px;
             color: #000;
@@ -65,7 +71,7 @@
             border-top: 1.5px solid #000;
         }
 
-        .footer { margin-top: 12px; font-size: 9.5px; color: #777; }
+        .footer { margin-top: 12px; padding-bottom: 16px; font-size: 9.5px; color: #777; }
     </style>
 </head>
 <body>
