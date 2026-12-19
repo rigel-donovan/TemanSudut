@@ -1,4 +1,4 @@
-﻿import 'dart:developer' as developer;
+import 'dart:developer' as developer;
 import 'dart:io' as io;
 import 'dart:typed_data';
 
@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:esc_pos_utils/esc_pos_utils.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/api_service.dart';
 import '../utils/app_format.dart';
@@ -59,12 +60,24 @@ class PrinterServiceMobile implements PrinterService {
 
   @override
   Future<void> downloadReceiptPdf(int transactionId) async {
-    final token = await _secureStorage.read(key: 'auth_token') ?? '';
+    final prefs = await SharedPreferences.getInstance();
+    String token = '';
+    try {
+      token = await _secureStorage.read(key: 'auth_token') ?? '';
+    } catch (_) {}
+    if (token.isEmpty) {
+      token = prefs.getString('auth_token_web') ?? '';
+    }
+    final branchId = prefs.getInt('active_branch_id');
+
     final dio = Dio();
     final response = await dio.post(
       '${ApiService.baseUrl}/transactions/$transactionId/receipt',
       options: Options(
-        headers: {'Authorization': 'Bearer $token'},
+        headers: {
+          if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+          if (branchId != null) 'X-Branch-Id': branchId.toString(),
+        },
         responseType: ResponseType.bytes,
       ),
     );
