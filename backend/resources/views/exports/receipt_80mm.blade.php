@@ -3,52 +3,69 @@
 <head>
     <title>Struk Pembelian</title>
     <style>
-        @page { 
-            margin: 0mm 5mm;
+        @page {
+            margin: 4mm;
         }
         * { box-sizing: border-box; }
-        body { 
-            font-family: 'Helvetica', 'Arial', sans-serif; 
-            font-size: 12px; 
-            color: #000; 
-            margin: 0; 
+        html, body {
+            width: 100%;
+            max-width: 100%;
+            margin: 0;
             padding: 0;
+            font-family: 'Helvetica', 'Arial', sans-serif;
+            font-size: 10px;
+            color: #000;
         }
         .receipt {
-            width: 80mm; 
-            margin: 0 auto;
+            width: 100%;
+            max-width: 100%;
+            margin: 0;
             padding: 0;
         }
         .text-center { text-align: center; }
         .text-right { text-align: right; }
         .bold { font-weight: bold; }
-        .dashed-line { border-top: 2px dashed #999; margin: 8px 0; }
-        
-        .header { margin-bottom: 8px; }
-        .logo { margin-bottom: 5px; }
-        .store-name { font-size: 18px; font-weight: 900; letter-spacing: 2px; color: #3E2723; }
-        .store-info { font-size: 11px; margin-bottom: 3px; color: #555; }
-        
-        .meta-table { width: 100%; font-size: 12px; }
-        .meta-table td { padding: 2px 0; }
-        
-        .items-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-        .item-name { font-weight: bold; font-size: 13px; }
-        .item-qty { font-size: 11px; color: #555; }
-        .item-extra { font-size: 10px; color: #888; font-style: italic; }
-        .item-price { text-align: right; font-weight: bold; font-size: 13px; vertical-align: bottom; }
-        .item-row td { padding: 5px 0; border-bottom: 1px dotted #ddd; }
-        
-        .totals-table { width: 100%; font-size: 13px; margin-top: 5px; }
-        .totals-table td { padding: 3px 0; }
-        .grand-total td { 
-            font-size: 16px; 
-            font-weight: 900; 
-            padding-top: 8px;
-            border-top: 2px solid #000; 
+        .dashed-line { border-top: 1px dashed #999; margin: 6px 0; }
+
+        .header { margin-bottom: 6px; }
+        .logo { margin-bottom: 4px; }
+        .store-name { font-size: 14px; font-weight: 900; letter-spacing: 1px; color: #3E2723; }
+        .store-info { font-size: 9px; margin-bottom: 2px; color: #555; word-wrap: break-word; }
+
+        .meta-table,
+        .items-table,
+        .totals-table {
+            width: 100%;
+            table-layout: fixed;
+            border-collapse: collapse;
         }
-        
-        .footer { margin-top: 15px; font-size: 11px; color: #777; }
+
+        .meta-table { font-size: 10px; }
+        .meta-table td { padding: 2px 0; word-wrap: break-word; overflow-wrap: break-word; }
+        .meta-table td:first-child { width: 38%; }
+        .meta-table td:last-child { width: 62%; }
+
+        .items-table { font-size: 10px; }
+        .items-table td:first-child { width: 60%; padding-right: 4px; word-wrap: break-word; overflow-wrap: break-word; }
+        .items-table td:last-child { width: 40%; }
+        .item-name { font-weight: bold; font-size: 10.5px; word-wrap: break-word; }
+        .item-qty { font-size: 9.5px; color: #555; }
+        .item-extra { font-size: 9px; color: #888; font-style: italic; }
+        .item-price { text-align: right; font-weight: bold; font-size: 10.5px; vertical-align: bottom; white-space: nowrap; }
+        .item-row td { padding: 4px 0; border-bottom: 1px dotted #ddd; }
+
+        .totals-table { font-size: 10.5px; margin-top: 4px; }
+        .totals-table td { padding: 2px 0; word-wrap: break-word; }
+        .totals-table td:first-child { width: 55%; }
+        .totals-table td:last-child { width: 45%; white-space: nowrap; }
+        .grand-total td {
+            font-size: 12.5px;
+            font-weight: 900;
+            padding-top: 6px;
+            border-top: 1.5px solid #000;
+        }
+
+        .footer { margin-top: 12px; font-size: 9.5px; color: #777; }
     </style>
 </head>
 <body>
