@@ -4,27 +4,18 @@
     <title>Struk Pembelian</title>
     <style>
         @page {
-            margin: 0;
+            margin: 4mm 5mm;
         }
-        * { box-sizing: border-box; }
-        html {
+        html, body {
+            width: 100%;
             margin: 0;
             padding: 0;
-            width: 100%;
-        }
-        body {
-            width: 100%;
-            max-width: 100%;
-            margin: 0;
-            padding: 14px 16px;
-            box-sizing: border-box;
             font-family: 'Helvetica', 'Arial', sans-serif;
             font-size: 10px;
             color: #000;
         }
         .receipt {
             width: 100%;
-            max-width: 100%;
             margin: 0;
             padding: 0;
         }
@@ -52,8 +43,8 @@
         .meta-table td:last-child { width: 62%; }
 
         .items-table { font-size: 10px; }
-        .items-table td:first-child { width: 60%; padding-right: 4px; word-wrap: break-word; overflow-wrap: break-word; }
-        .items-table td:last-child { width: 40%; }
+        .items-table td:first-child { width: 58%; word-wrap: break-word; overflow-wrap: break-word; }
+        .items-table td:last-child { width: 42%; }
         .item-name { font-weight: bold; font-size: 10.5px; word-wrap: break-word; }
         .item-qty { font-size: 9.5px; color: #555; }
         .item-extra { font-size: 9px; color: #888; font-style: italic; }
@@ -71,7 +62,7 @@
             border-top: 1.5px solid #000;
         }
 
-        .footer { margin-top: 12px; padding-bottom: 16px; font-size: 9.5px; color: #777; }
+        .footer { margin-top: 12px; margin-bottom: 4mm; font-size: 9.5px; color: #777; }
     </style>
 </head>
 <body>
