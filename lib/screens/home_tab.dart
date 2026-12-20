@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -9,7 +10,6 @@ import '../services/api_service.dart';
 import '../widgets/stock_alert_dialog.dart';
 import '../widgets/line_popup.dart';
 import '../widgets/popup_notification.dart';
-import '../utils/app_animations.dart';
 
 class HomeTab extends StatefulWidget {
   const HomeTab({super.key});
@@ -20,14 +20,25 @@ class HomeTab extends StatefulWidget {
 
 class _HomeTabState extends State<HomeTab> with AutomaticKeepAliveClientMixin {
   final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
 
   @override
   bool get wantKeepAlive => true;
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String value, CartProvider cart) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 180), () {
+      if (mounted) {
+        cart.setSearchQuery(value);
+      }
+    });
   }
 
   @override
@@ -142,8 +153,8 @@ class _HomeTabState extends State<HomeTab> with AutomaticKeepAliveClientMixin {
                             index,
                           ) {
                             final product = cart.availableProducts[index];
-                            return FadeSlideIn(
-                              delay: Duration(milliseconds: 40 * index),
+                            return RepaintBoundary(
+                              key: ValueKey('prod_${product.id}'),
                               child: _ProductCard(cart: cart, product: product),
                             );
                           }, childCount: cart.availableProducts.length),
@@ -205,28 +216,27 @@ class _HomeTabState extends State<HomeTab> with AutomaticKeepAliveClientMixin {
                 hintText: 'Search products.....',
                 hintStyle: TextStyle(color: Colors.grey[400]),
                 prefixIcon: Icon(Icons.search, color: Colors.grey[500]),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        icon: Icon(
-                          Icons.close,
-                          size: 20,
-                          color: Colors.grey[600],
-                        ),
-                        onPressed: () {
-                          setState(() {
+                suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _searchController,
+                  builder: (_, value, _) => value.text.isNotEmpty
+                      ? IconButton(
+                          icon: Icon(
+                            Icons.close,
+                            size: 20,
+                            color: Colors.grey[600],
+                          ),
+                          onPressed: () {
+                            _searchDebounce?.cancel();
                             _searchController.clear();
                             cart.setSearchQuery('');
-                          });
-                        },
-                      )
-                    : null,
+                          },
+                        )
+                      : const SizedBox.shrink(),
+                ),
                 border: InputBorder.none,
                 contentPadding: EdgeInsets.symmetric(vertical: 12),
               ),
-              onChanged: (value) {
-                setState(() {});
-                cart.setSearchQuery(value);
-              },
+              onChanged: (value) => _onSearchChanged(value, cart),
             ),
           ),
         ),
@@ -378,31 +388,30 @@ class _HomeTabState extends State<HomeTab> with AutomaticKeepAliveClientMixin {
               hintText: 'Cari produk favoritmu...',
               hintStyle: TextStyle(color: Colors.grey[400]),
               prefixIcon: Icon(Icons.search, color: Colors.grey[500]),
-              suffixIcon: _searchController.text.isNotEmpty
-                  ? IconButton(
-                      icon: Icon(
-                        Icons.close,
-                        size: 20,
-                        color: Colors.grey[600],
-                      ),
-                      onPressed: () {
-                        setState(() {
+              suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _searchController,
+                builder: (_, value, _) => value.text.isNotEmpty
+                    ? IconButton(
+                        icon: Icon(
+                          Icons.close,
+                          size: 20,
+                          color: Colors.grey[600],
+                        ),
+                        onPressed: () {
+                          _searchDebounce?.cancel();
                           _searchController.clear();
                           cart.setSearchQuery('');
-                        });
-                      },
-                    )
-                  : null,
+                        },
+                      )
+                    : const SizedBox.shrink(),
+              ),
               border: InputBorder.none,
               contentPadding: EdgeInsets.symmetric(
                 vertical: 14,
                 horizontal: 16,
               ),
             ),
-            onChanged: (value) {
-              setState(() {});
-              cart.setSearchQuery(value);
-            },
+            onChanged: (value) => _onSearchChanged(value, cart),
           ),
         ),
       ],

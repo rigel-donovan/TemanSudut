@@ -225,8 +225,11 @@ class _MainNavScreenState extends State<MainNavScreen> {
   Widget build(BuildContext context) {
     return WillPopScope(
       onWillPop: _onWillPop,
-      child: Consumer<CartProvider>(
-        builder: (context, cart, child) {
+      child: Selector<CartProvider, (bool, bool, int)>(
+        selector: (_, cart) =>
+            (cart.isLoadingShift, cart.isShiftOpen, cart.items.length),
+        builder: (context, _, _) {
+          final cart = Provider.of<CartProvider>(context, listen: false);
           Widget mainContent = LayoutBuilder(
             builder: (context, constraints) {
               if (constraints.maxWidth >= 900) {
