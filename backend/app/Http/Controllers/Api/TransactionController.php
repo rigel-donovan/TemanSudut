@@ -756,11 +756,10 @@ class TransactionController extends Controller
         ]);
 
         $itemCount = $transaction->items->count();
-        $baseHeight = 650;
-        $perItemHeight = 120;
-        $calculatedHeight = $baseHeight + ($itemCount * $perItemHeight);
-        $minHeight = 800;
-        $pageHeight = max($minHeight, $calculatedHeight);
+        $extraLines = $transaction->items->where('extra_charge', '>', 0)->count();
+        $baseHeight = 270 + (!empty($logoBase64) ? 55 : 0);
+        $perItemHeight = 32;
+        $pageHeight = max(320, $baseHeight + ($itemCount * $perItemHeight) + ($extraLines * 14));
 
         $pdf->setPaper([0, 0, 226.77, $pageHeight], 'portrait');
 
